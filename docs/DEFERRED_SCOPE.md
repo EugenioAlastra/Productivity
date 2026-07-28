@@ -3,6 +3,7 @@
 No pertenece al primer recorrido vertical:
 
 - comunidad, amigos, grupos, desafíos y sesiones compartidas;
+- pestaña independiente de Salud, ejercicio, sueño y bienestar, pendiente de validar nuevamente su utilidad;
 - Outlook Calendar;
 - coach y recompensas reales;
 - panel administrativo completo y ofertas comerciales;
@@ -11,6 +12,6 @@ No pertenece al primer recorrido vertical:
 
 Sí se crean contratos o modelos mínimos cuando evitan una arquitectura descartable.
 
-## Alcance retirado del backlog
+## Alcance activo
 
-Salud, ejercicio, sueño, alimentación, bienestar y finanzas personales pasan al bloque R2. Permanecen postergadas únicamente sus capacidades externas o avanzadas: GPS fiable en segundo plano, conexión bancaria, asesoramiento médico/nutricional/financiero e importación automática de movimientos.
+Finanzas personales permanece activa. Salud conserva sus datos históricos localmente, pero su interfaz independiente vuelve al alcance postergado. También permanecen postergados GPS, conexión bancaria, asesoramiento médico/nutricional/financiero e importación automática de movimientos.

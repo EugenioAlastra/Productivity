@@ -92,7 +92,8 @@ export interface NutritionLog { id: string; occurredAt: string; mealType: string
 export interface WellbeingLog { id: string; date: string; energy: number; general: number; stress?: number; note?: string; createdAt: string }
 
 export interface FinancialCategory { id: string; name: string; color: string; archived: boolean; createdAt: string }
-export interface FinancialTransaction { id: string; type: 'income' | 'expense'; amountMinor: number; currency: string; date: string; time?: string; categoryId?: string; description?: string; paymentMethod?: string; recurring?: boolean; areaId?: string; projectId?: string; createdAt: string }
+export type FinancialClassification = 'fixed' | 'variable' | 'smallExpense' | 'occasional';
+export interface FinancialTransaction { id: string; type: 'income' | 'expense'; classification?: FinancialClassification; amountMinor: number; currency: string; date: string; time?: string; categoryId?: string; categoryName?: string; description?: string; paymentMethod?: string; recurring?: boolean; areaId?: string; projectId?: string; createdAt: string }
 export interface Budget { id: string; name: string; period: 'monthly' | 'quarterly'; periodKey: string; amountMinor: number; currency: string; categoryId?: string; warningPercent: number; createdAt: string }
 export interface FinancialGoal { id: string; name: string; targetMinor: number; currentMinor: number; currency: string; dueDate?: string; status: 'active' | 'completed' | 'archived'; createdAt: string }
 
@@ -187,6 +188,17 @@ export function financialSummary(items: FinancialTransaction[]) {
 export function budgetUsage(budget: Budget, items: FinancialTransaction[]) {
   const used = items.filter(item => item.type === 'expense' && (!budget.categoryId || item.categoryId === budget.categoryId)).reduce((sum, item) => sum + item.amountMinor, 0);
   return { used, remaining: budget.amountMinor - used, percent: budget.amountMinor ? Math.round(used / budget.amountMinor * 100) : 0 };
+}
+
+export function isValidFinancialClassification(type: FinancialTransaction['type'], classification?: FinancialClassification) {
+  if (!classification) return true;
+  return type === 'expense'
+    ? ['fixed', 'variable', 'smallExpense'].includes(classification)
+    : ['fixed', 'variable', 'occasional'].includes(classification);
+}
+
+export function inferLegacyClassification(item: Pick<FinancialTransaction, 'type' | 'recurring'>): FinancialClassification | undefined {
+  return item.recurring ? 'fixed' : undefined;
 }
 
 export function localDate(date: Date) {

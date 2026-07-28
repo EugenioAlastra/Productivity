@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Area, AreaQuarterPlan, Budget, CalendarEvent, ExerciseSession, FinancialCategory, FinancialGoal, FinancialTransaction, FocusSession, Habit, HabitLog, Milestone, MonthlyAreaRating, MonthlyLifeReview, NutritionLog, Profile, Project, Quarter, SleepLog, Task, WellbeingLog, WorkoutRoutine } from './domain';
-import { migrateLegacyTask } from './domain';
+import { inferLegacyClassification, migrateLegacyTask } from './domain';
 
 class ProductivityDatabase extends Dexie {
   profiles!: EntityTable<Profile, 'id'>;
@@ -73,6 +73,11 @@ class ProductivityDatabase extends Dexie {
         Object.assign(task, migrateLegacyTask(task));
       });
     });
+    this.version(4).stores({
+      financialTransactions: 'id, date, type, classification, categoryId, currency, areaId, projectId'
+    }).upgrade(transaction => transaction.table('financialTransactions').toCollection().modify(item => {
+      item.classification ??= inferLegacyClassification(item);
+    }));
   }
 }
 

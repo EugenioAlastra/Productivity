@@ -38,22 +38,38 @@ test('crea y archiva un área después del onboarding', async ({ page }) => {
   await expect(page.locator('main .area-card', { hasText: 'Salud' })).toHaveCount(0);
 });
 
-test('navegación responsive permite acceder a tareas, salud y finanzas', async ({ page, isMobile }) => {
+test('navegación responsive elimina Salud y conserva Finanzas', async ({ page, isMobile }) => {
   await completeOnboarding(page);
   await page.getByRole('button', { name: 'Tareas' }).last().click();
   await expect(page.getByRole('heading', { name: 'Tareas' })).toBeVisible();
   if (isMobile) {
     await page.getByRole('button', { name: 'Más' }).click();
-    await page.getByRole('button', { name: 'Salud' }).click();
-  } else {
-    await page.getByRole('button', { name: 'Salud' }).click();
-  }
-  await expect(page.getByRole('heading', { name: 'Salud' })).toBeVisible();
-  if (isMobile) {
-    await page.getByRole('button', { name: 'Más' }).click();
+    await expect(page.getByRole('button', { name: 'Salud', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Finanzas' }).click();
   } else {
+    await expect(page.getByRole('button', { name: 'Salud', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Finanzas' }).click();
   }
   await expect(page.getByRole('heading', { name: 'Finanzas' })).toBeVisible();
+  await page.getByRole('button', { name: 'Registrar por voz' }).click();
+  await page.getByLabel('Transcripción').fill('Pagué 2.000 pesos por un café');
+  await expect(page.getByLabel('Importe')).toHaveValue('2000');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+});
+
+test('selector mensual de la rueda navega con teclado y bloquea el futuro', async ({ page, isMobile }) => {
+  await completeOnboarding(page);
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Más' }).click();
+    await page.getByRole('button', { name: 'Progress' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Progress' }).click();
+  }
+  await page.getByRole('button', { name: 'Rueda de la vida' }).click();
+  const selected = page.locator('.month-strip [aria-current="date"]');
+  await expect(selected).toHaveCount(1);
+  const currentLabel = await selected.textContent();
+  await selected.press('ArrowLeft');
+  await expect(page.locator('.month-strip [aria-current="date"]')).not.toHaveText(currentLabel ?? '');
+  await expect(page.getByRole('button', { name: 'Año siguiente' })).toBeDisabled();
 });

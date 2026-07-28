@@ -269,7 +269,19 @@ textarea { min-height: 130px; resize: vertical; }
 .radar polygon { fill: color-mix(in srgb, var(--accent), transparent 68%); stroke: var(--accent); stroke-width: 3; }
 .radar .radar-point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .radar text { fill: var(--text); font-size: 14px; text-anchor: middle; }
-.health-form, .finance-form { display: grid; gap: 12px; margin: 20px 0; }
+.finance-form { display: grid; gap: 12px; margin: 20px 0; }
+.life-header { margin: 28px 0 18px; }
+.life-header h1 { font-size: clamp(2rem, 4vw, 3.3rem); margin: 4px 0 8px; }
+.life-header > p:last-child { color: var(--muted); }
+.month-selector { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); }
+.year-nav { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.year-nav strong { min-width: 80px; text-align: center; font-size: 1.35rem; }
+.month-strip { display: flex; gap: 9px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 4px 2px 10px; }
+.month-strip button { flex: 0 0 auto; min-width: 72px; min-height: 42px; scroll-snap-align: center; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--muted); text-transform: capitalize; transition: border-color .18s ease, background .18s ease, color .18s ease, transform .18s ease; }
+.month-strip button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--accent); }
+.month-strip button[aria-current="date"] { color: #17140c; background: var(--accent); border-color: var(--accent); font-weight: 750; box-shadow: 0 5px 18px color-mix(in srgb, var(--accent), transparent 70%); }
+.month-strip button:disabled { opacity: .35; cursor: not-allowed; }
+.finance-voice small { color: var(--accent); }
 
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(115px, 1fr)); overflow-x: auto; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
 .day-column { min-height: 480px; border-right: 1px solid var(--border); padding: 12px; }

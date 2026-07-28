@@ -11,12 +11,15 @@
 - Un proveedor remoto de IA no se habilita sin revisión contractual, privacidad y costo.
 - HTTPS, cifrado remoto, MFA administrativo, backups y auditoría completa son gates previos a usuarios reales, no capacidades que se declaren anticipadamente.
 
-## Salud y finanzas
+## Datos históricos de Salud y Finanzas
 
 - Los registros se guardan exclusivamente en IndexedDB local y se incluyen en la exportación iniciada por el usuario.
 - No se envían notas, importes, recorridos, fotografías ni adjuntos a Google Calendar, OCR remoto, analítica o voz.
-- Salud es descriptiva y no diagnóstica. Finanzas no ofrece inversiones ni asesoramiento profesional.
+- La interfaz Salud fue retirada, pero sus registros históricos no se borran silenciosamente y siguen disponibles en la exportación iniciada por el usuario.
+- Finanzas no ofrece inversiones ni asesoramiento profesional.
 - No existe conexión bancaria.
 - La ubicación solo puede solicitarse al iniciar explícitamente una sesión compatible; el registro manual funciona sin permiso.
 - Los registros pueden eliminarse individualmente y las entidades archivadas conservan su historial.
 - Ningún dato sensible se usa para ofertas comerciales sin un consentimiento separado futuro.
+- La voz financiera usa Web Speech del navegador, no conserva audio y no envía transcripciones ni importes a logs técnicos.
+- Interpretar voz sólo genera una propuesta editable; la escritura ocurre después de confirmación explícita.

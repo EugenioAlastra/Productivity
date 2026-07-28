@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeProjects, areaProgress, areaStatus, budgetUsage, classifyPendingTasks, completionRate, expectedQuarterProgress, financialSummary, objectiveProgress,
-  migrateLegacyTask, quarterFor, quartersForYear, referencesAfterAreaDeletion, referencesAfterProjectDeletion, sleepDurationMinutes, validLifeScore, type Budget, type FinancialTransaction, type Habit, type Project, type Task
+  inferLegacyClassification, isValidFinancialClassification, migrateLegacyTask, quarterFor, quartersForYear, referencesAfterAreaDeletion, referencesAfterProjectDeletion, sleepDurationMinutes, validLifeScore, type Budget, type FinancialTransaction, type Habit, type Project, type Task
 } from './domain';
 
 const task = (completed: boolean): Task => ({ id: crypto.randomUUID(), title: 'Test', completed, createdAt: new Date().toISOString() });
@@ -56,6 +56,14 @@ describe('nuevo bloque anual y sensible', () => {
     expect(financialSummary(items)).toEqual({ income: 10005, expense: 2501, balance: 7504 });
     const budget: Budget = { id: 'b', name: 'Comida', period: 'monthly', periodKey: '2026-07', amountMinor: 5000, currency: 'ARS', categoryId: 'food', warningPercent: 80, createdAt: '' };
     expect(budgetUsage(budget, items)).toEqual({ used: 2501, remaining: 2499, percent: 50 });
+  });
+
+  it('valida clasificaciones según el tipo y migra sólo inferencias seguras', () => {
+    expect(isValidFinancialClassification('expense', 'smallExpense')).toBe(true);
+    expect(isValidFinancialClassification('expense', 'occasional')).toBe(false);
+    expect(isValidFinancialClassification('income', 'occasional')).toBe(true);
+    expect(inferLegacyClassification({ type: 'expense', recurring: true })).toBe('fixed');
+    expect(inferLegacyClassification({ type: 'expense' })).toBeUndefined();
   });
 });
 
