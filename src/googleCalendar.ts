@@ -51,14 +51,20 @@ export async function syncGoogleCalendar() {
   const result = await googleFetch<{ items?: GoogleEvent[] }>(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${query}`);
   let changed = 0;
   for (const remote of result.items ?? []) {
-    const local = remote.id ? await db.calendarEvents.where('googleEventId').equals(remote.id).first() : undefined;
+    const byRemoteId = remote.id ? await db.calendarEvents.where('googleEventId').equals(remote.id).first() : undefined;
+    const byProductivityId = remote.extendedProperties?.private?.productivityId ? await db.calendarEvents.get(remote.extendedProperties.private.productivityId) : undefined;
+    const remoteDraft = googleEventFingerprint(remote);
+    const byFingerprint = !byRemoteId && !byProductivityId && remoteDraft
+      ? (await db.calendarEvents.filter(event => !event.googleEventId && eventFingerprint(event) === remoteDraft).toArray())[0]
+      : undefined;
+    const local = byRemoteId ?? byProductivityId ?? byFingerprint;
     if (remote.status === 'cancelled') {
       if (local) { await db.calendarEvents.delete(local.id); changed++; }
       continue;
     }
     if (!remote.id || (!remote.start?.dateTime && !remote.start?.date)) continue;
     const remoteUpdated = remote.updated ?? new Date().toISOString();
-    if (local && local.updatedAt > remoteUpdated) {
+    if (local && chooseSyncWinner(local.updatedAt, remoteUpdated) === 'local') {
       await updateGoogleEvent(local);
       continue;
     }
@@ -107,8 +113,32 @@ function toGoogleEvent(event: CalendarEvent) {
   return {
     summary: event.title, description: event.description, location: event.location, start, end,
     recurrence: event.recurrence ? [event.recurrence.startsWith('RRULE:') ? event.recurrence : event.recurrence === 'daily' ? 'RRULE:FREQ=DAILY' : event.recurrence === 'weekly' ? 'RRULE:FREQ=WEEKLY' : 'RRULE:FREQ=MONTHLY'] : undefined,
-    reminders: event.notificationMinutes === undefined ? { useDefault: true } : { useDefault: false, overrides: [{ method: 'popup', minutes: event.notificationMinutes }] }
+    reminders: event.notificationMinutes === undefined ? { useDefault: true } : { useDefault: false, overrides: [{ method: 'popup', minutes: event.notificationMinutes }] },
+    extendedProperties: { private: { productivityId: event.id } }
   };
+}
+
+export function chooseSyncWinner(localUpdatedAt: string, remoteUpdatedAt: string) {
+  return new Date(localUpdatedAt).getTime() > new Date(remoteUpdatedAt).getTime() ? 'local' : 'remote';
+}
+
+export function eventFingerprint(event: Pick<CalendarEvent, 'title' | 'startsAt' | 'endsAt' | 'allDay'>) {
+  return `${event.title.trim().toLocaleLowerCase()}|${normalizeDateTime(event.startsAt)}|${normalizeDateTime(event.endsAt)}|${event.allDay}`;
+}
+
+function googleEventFingerprint(event: GoogleEvent) {
+  if (!event.start?.dateTime && !event.start?.date) return '';
+  return eventFingerprint({
+    title: event.summary || 'Evento de Google Calendar',
+    startsAt: event.start.dateTime ?? `${event.start.date}T00:00:00`,
+    endsAt: event.end?.dateTime ?? `${event.end?.date ?? event.start.date}T23:59:00`,
+    allDay: Boolean(event.start.date)
+  });
+}
+
+function normalizeDateTime(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value.slice(0, 16) : parsed.toISOString();
 }
 
 async function googleFetch<T>(url: string, init?: RequestInit, allowEmpty = false): Promise<T> {
@@ -137,4 +167,5 @@ interface GoogleEvent {
   start?: { dateTime?: string; date?: string; timeZone?: string };
   end?: { dateTime?: string; date?: string; timeZone?: string };
   reminders?: { overrides?: { minutes?: number }[] };
+  extendedProperties?: { private?: { productivityId?: string } };
 }

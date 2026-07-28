@@ -12,7 +12,7 @@ import {
   objectiveProgress, quarterFor, taskCompletionRate
 } from './domain';
 import { connectGoogle, createGoogleEvent, deleteGoogleEvent, disconnectGoogle, googleConnected, syncGoogleCalendar, updateGoogleEvent } from './googleCalendar';
-import { eventFromSpeech, extractFileText, parseScheduleText, type EventDraft } from './localImport';
+import { eventsFromSpeech, extractFileText, parseScheduleText, type EventDraft } from './localImport';
 
 type Tab = 'today' | 'calendar' | 'goals' | 'habits' | 'progress' | 'settings';
 const PROFILE_ID = 'local-user';
@@ -26,7 +26,7 @@ const defaultProfile: Profile = {
 };
 
 export function App() {
-  const profile = useLiveQuery(() => db.profiles.get(PROFILE_ID));
+  const profile = useLiveQuery(() => db.profiles.get(PROFILE_ID), [], null);
   useEffect(() => { if (profile === undefined) void db.profiles.put(defaultProfile); }, [profile]);
   if (!profile) return <main className="loading">Preparando Productivity…</main>;
   if (!profile.onboardingDone || profile.setupVersion < SETUP_VERSION) return <QuarterSetup profile={profile} />;
@@ -105,8 +105,8 @@ function SetupImportControls({ quarter, onEvents, onBlank }: { quarter: { endsAt
     const recognition = new SpeechRecognition(); recognition.lang = 'es-AR'; recognition.interimResults = false; recognition.continuous = false;
     recognition.onresult = event => {
       const transcript = event.results[0][0].transcript;
-      const draft = eventFromSpeech(transcript);
-      if (draft) { onEvents([draft]); setMessage(`Interpretamos: “${transcript}”. Revisalo abajo.`); }
+      const drafts = eventsFromSpeech(transcript);
+      if (drafts.length) { onEvents(drafts); setMessage(`Interpretamos ${drafts.length} evento(s): “${transcript}”. Revisalos abajo.`); }
       else setMessage(`Escuchamos “${transcript}”, pero falta una hora reconocible.`);
     };
     recognition.onerror = () => setMessage('No pudimos reconocer el audio.');
@@ -128,6 +128,9 @@ function Workspace({ profile }: { profile: Profile }) {
   const projects = useLiveQuery(() => db.projects.filter(project => !project.archived).toArray(), []) ?? [];
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
   const habits = useLiveQuery(() => db.habits.filter(habit => !habit.archived).toArray(), []) ?? [];
+  const archivedAreas = useLiveQuery(() => db.areas.filter(area => area.archived).toArray(), []) ?? [];
+  const archivedProjects = useLiveQuery(() => db.projects.filter(project => project.archived).toArray(), []) ?? [];
+  const archivedHabits = useLiveQuery(() => db.habits.filter(habit => habit.archived).toArray(), []) ?? [];
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
   const events = useLiveQuery(() => db.calendarEvents.toArray(), []) ?? [];
   const quarter = useLiveQuery(() => db.quarters.toCollection().first(), []) ?? quarterFor();
@@ -155,8 +158,8 @@ function Workspace({ profile }: { profile: Profile }) {
     {tab === 'goals' && <GoalsPage {...common} onArea={setAreaDialog} onProject={(areaId, project) => setProjectDialog({ areaId, project })} />}
     {tab === 'habits' && <HabitsPage {...common} onHabit={setHabitDialog} />}
     {tab === 'progress' && <ProgressPage {...common} />}
-    {tab === 'settings' && <SettingsPage profile={profile} currentTab={tab} onGoogleMessage={setSyncMessage} />}
-  </main><nav className="bottom-nav">{(['today', 'calendar', 'goals', 'habits', 'progress'] as Tab[]).map(item => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item === 'today' ? <ListTodo /> : item === 'calendar' ? <CalendarDays /> : item === 'goals' ? <Target /> : item === 'habits' ? <Flame /> : <BarChart3 />}</button>)}</nav>
+    {tab === 'settings' && <><SettingsPage profile={profile} currentTab={tab} onGoogleMessage={setSyncMessage} /><ArchivedPanel areas={archivedAreas} projects={archivedProjects} habits={archivedHabits} /></>}
+  </main><nav className="bottom-nav">{(['today', 'calendar', 'goals', 'habits', 'progress'] as Tab[]).map(item => <button key={item} aria-label={item === 'today' ? 'Today' : item === 'calendar' ? 'Calendar' : item === 'goals' ? 'Goals' : item === 'habits' ? 'Habits' : 'Progress'} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item === 'today' ? <ListTodo /> : item === 'calendar' ? <CalendarDays /> : item === 'goals' ? <Target /> : item === 'habits' ? <Flame /> : <BarChart3 />}</button>)}</nav>
     {taskDialog && <TaskDialog areas={areas} projects={projects} onClose={() => setTaskDialog(false)} />}
     {eventDialog && <EventDialog existing={eventDialog === 'new' ? undefined : eventDialog} onClose={() => setEventDialog(undefined)} />}
     {importDialog && <ImportDialog quarter={quarter} onClose={() => setImportDialog(false)} />}
@@ -260,6 +263,10 @@ function SettingsPage({ profile, onGoogleMessage }: { profile: Profile; currentT
   return <><PageTitle eyebrow="PREFERENCIAS" title="Settings" subtitle="Personalizá tu experiencia y controlá tus datos." /><div className="settings-grid"><section className="panel"><Palette /><h2>Apariencia</h2><div className="theme-controls"><ThemeButton value="light" current={profile.theme} icon={<Sun />} /><ThemeButton value="dark" current={profile.theme} icon={<Moon />} /><ThemeButton value="system" current={profile.theme} icon={<Settings />} /></div><label>Color principal<input type="color" value={profile.accent} onChange={event => void updateProfile({ accent: event.target.value })} /></label></section><section className="panel"><Languages /><h2>Idioma</h2><select value={profile.language} onChange={event => void updateProfile({ language: event.target.value as 'es' | 'en' })}><option value="es">Español</option><option value="en">English</option></select><small>La traducción completa al inglés se aplicará progresivamente.</small></section><section className="panel"><CalendarDays /><h2>Google Calendar</h2><p>{googleMessage}</p><div className="setup-actions"><button className="primary" onClick={async () => { try { const email = await connectGoogle(); await updateProfile({ googleEmail: email }); const count = await syncGoogleCalendar(); const message = `Conectado como ${email}. ${count} cambios sincronizados.`; setGoogleMessage(message); onGoogleMessage(message); } catch (reason) { setGoogleMessage(reason instanceof Error ? reason.message : 'No pudimos conectar Google.'); } }}><CalendarDays /> {googleConnected() ? 'Sincronizar nuevamente' : 'Conectar Google'}</button>{profile.googleEmail && <button className="ghost" onClick={async () => { await disconnectGoogle(); await updateProfile({ googleEmail: undefined }); setGoogleMessage('Google Calendar no está conectado.'); }}><Unplug /> Desconectar</button>}</div></section><section className="panel"><Volume2 /><h2>Notificaciones</h2><label className="toggle-line"><input type="checkbox" checked={profile.notificationsEnabled} onChange={event => void updateProfile({ notificationsEnabled: event.target.checked })} /> Activar notificaciones</label><label>Inicio del silencio<input type="time" value={profile.quietHoursStart ?? ''} onChange={event => void updateProfile({ quietHoursStart: event.target.value })} /></label><label>Fin del silencio<input type="time" value={profile.quietHoursEnd ?? ''} onChange={event => void updateProfile({ quietHoursEnd: event.target.value })} /></label></section><section className="panel"><Download /><h2>Exportar</h2><p>Generá un reporte visual o una planilla compatible con Excel.</p><div className="setup-actions"><button className="ghost" onClick={() => window.print()}><FileText /> Exportar PDF</button><button className="ghost" onClick={() => void exportWorkbook()}><Download /> Exportar Excel</button></div></section><section className="panel"><Share2 /><h2>Compartir Productivity</h2><p>Compartí solamente el enlace de la aplicación. Tus datos nunca se incluyen.</p><button className="primary fit" onClick={() => void share()}><Link2 /> Compartir enlace</button></section></div></>;
 }
 
+function ArchivedPanel({ areas, projects, habits }: { areas: Area[]; projects: Project[]; habits: Habit[] }) {
+  return <section className="panel archived-panel"><Archive /><h2>Archivados</h2><p>Restaurá elementos que ocultaste sin perder sus datos.</p>{!areas.length && !projects.length && !habits.length ? <small>No hay elementos archivados.</small> : <div className="archive-list">{areas.map(area => <button className="ghost" key={area.id} onClick={() => void db.areas.update(area.id, { archived: false })}>Área · {area.name}</button>)}{projects.map(project => <button className="ghost" key={project.id} onClick={() => void db.projects.update(project.id, { archived: false })}>Objetivo · {project.name}</button>)}{habits.map(habit => <button className="ghost" key={habit.id} onClick={() => void db.habits.update(habit.id, { archived: false })}>Hábito · {habit.name}</button>)}</div>}</section>;
+}
+
 function ImportDialog({ quarter, onClose }: { quarter: { startsAt: string; endsAt: string }; onClose: () => void }) {
   const [drafts, setDrafts] = useState<EventDraft[]>([]);
   const [status, setStatus] = useState('Seleccioná un PDF, imagen, captura o archivo de texto.');
@@ -288,8 +295,8 @@ function ImportDialog({ quarter, onClose }: { quarter: { startsAt: string; endsA
 
 function VoiceDialog({ onClose }: { onClose: () => void }) {
   const [transcript, setTranscript] = useState('');
-  const [draft, setDraft] = useState<EventDraft>();
-  const [message, setMessage] = useState('Podés dictar uno o varios datos. Para esta prueba se crea un evento por grabación.');
+  const [drafts, setDrafts] = useState<EventDraft[]>([]);
+  const [message, setMessage] = useState('Podés dictar varios eventos en una misma grabación. Ninguno se guardará sin confirmación.');
   const listen = () => {
     const SpeechRecognition = (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition;
     if (!SpeechRecognition) { setMessage('Este navegador no ofrece reconocimiento de voz local. Probá con Chrome o Edge.'); return; }
@@ -298,19 +305,23 @@ function VoiceDialog({ onClose }: { onClose: () => void }) {
     recognition.onresult = event => {
       const text = Array.from({ length: event.results.length }, (_, index) => event.results[index][0].transcript).join(' ');
       setTranscript(text);
-      const interpreted = eventFromSpeech(text);
-      if (interpreted) { setDraft(interpreted); setMessage('Interpretación lista. Revisá título, fecha y hora antes de confirmar.'); }
+      const interpreted = eventsFromSpeech(text);
+      if (interpreted.length) { setDrafts(interpreted); setMessage(`${interpreted.length} evento(s) interpretado(s). Revisá todos antes de confirmar.`); }
       else setMessage('Todavía falta una hora reconocible, por ejemplo: “mañana reunión a las 8 con Messi”.');
     };
     recognition.onerror = () => setMessage('No pudimos reconocer el audio. Podés intentarlo nuevamente.');
     recognition.start();
   };
   const save = async () => {
-    if (!draft) return;
-    const now = new Date().toISOString(); const event = { ...draft, id: createId(), createdAt: now, updatedAt: now };
-    await db.calendarEvents.add(event); await createGoogleEvent(event); onClose();
+    if (!drafts.length) return;
+    const now = new Date().toISOString();
+    for (const draft of drafts.filter(item => item.title.trim())) {
+      const event = { ...draft, id: createId(), createdAt: now, updatedAt: now };
+      await db.calendarEvents.add(event); await createGoogleEvent(event);
+    }
+    onClose();
   };
-  return <Modal onClose={onClose}><div className="import-dialog"><span className="card-kicker">PLANIFICACIÓN POR VOZ</span><h2>Dictá un evento</h2><button className="primary fit" onClick={listen}><Volume2 /> Empezar a escuchar</button><label>Transcripción<textarea value={transcript} onChange={event => { setTranscript(event.target.value); setDraft(eventFromSpeech(event.target.value)); }} placeholder="La transcripción aparecerá mientras hablás." /></label><p role="status">{message}</p>{draft && <EventFields event={draft} onChange={patch => setDraft(current => current ? { ...current, ...patch } : current)} />}<footer><button className="ghost" onClick={onClose}>Cancelar</button><button className="primary" disabled={!draft} onClick={() => void save()}>Confirmar evento</button></footer></div></Modal>;
+  return <Modal onClose={onClose}><div className="import-dialog"><span className="card-kicker">PLANIFICACIÓN POR VOZ</span><h2>Dictá tus eventos</h2><button className="primary fit" onClick={listen}><Volume2 /> Empezar a escuchar</button><label>Transcripción<textarea value={transcript} onChange={event => { setTranscript(event.target.value); setDrafts(eventsFromSpeech(event.target.value)); }} placeholder="Ej.: mañana reunión a las 8 y mañana clase a las 10" /></label><p role="status">{message}</p>{drafts.map((draft, index) => <EventFields key={`${draft.startsAt}-${index}`} event={draft} onChange={patch => setDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item))} onRemove={() => setDrafts(current => current.filter((_, itemIndex) => itemIndex !== index))} />)}<footer><button className="ghost" onClick={onClose}>Cancelar</button><button className="primary" disabled={!drafts.length} onClick={() => void save()}>Confirmar {drafts.length} evento(s)</button></footer></div></Modal>;
 }
 
 interface SpeechRecognitionResultLike { [index: number]: { transcript: string } }

@@ -244,6 +244,16 @@ textarea { min-height: 130px; resize: vertical; }
   gap: .75rem;
 }
 
+.archived-panel {
+  margin-top: 1.25rem;
+}
+
+.archive-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(115px, 1fr)); overflow-x: auto; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
 .day-column { min-height: 480px; border-right: 1px solid var(--border); padding: 12px; }
 .day-column:last-child { border: 0; }
@@ -268,6 +278,7 @@ textarea { min-height: 130px; resize: vertical; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.62); display: grid; place-items: center; padding: 20px; }
 .dialog { width: min(480px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 24px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 18px; }
+.dialog footer { flex-wrap: wrap; }
 .dialog label { display: flex; flex-direction: column; gap: 7px; font-weight: 600; }
 .focus-dialog { text-align: center; }
 .focus-clock { font-size: clamp(4rem, 15vw, 7rem); letter-spacing: -.06em; color: var(--accent); }
@@ -287,6 +298,7 @@ textarea { min-height: 130px; resize: vertical; }
   .metric-grid { grid-template-columns: 1fr; }
   .calendar-toolbar { align-items: stretch; flex-direction: column; }
   .toolbar-actions { overflow-x: auto; flex-wrap: nowrap; }
+  .dialog .footer-spacer { display: none; }
   .time-calendar { height: 70vh; }
   .year-grid { grid-template-columns: 1fr 1fr; }
 }
