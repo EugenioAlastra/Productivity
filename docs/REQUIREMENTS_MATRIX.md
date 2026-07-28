@@ -20,3 +20,7 @@
 | R-016 | Bloque R3 | Movimientos financieros por voz con confirmación | MVP ampliado | R3 | Alta | IMPLEMENTADO | Parser local, vista previa editable y pruebas específicas | Web Speech depende del navegador |
 | R-017 | Bloque R3 | Gestión segura de áreas y snapshots históricos | MVP ampliado | R3 | Alta | IMPLEMENTADO | Inventario, archivo, reasignación, doble confirmación y transacciones | Snapshots mensuales se conservan |
 | R-018 | Bloque R3 | Selector visual mensual de rueda de la vida | MVP ampliado | R3 | Alta | IMPLEMENTADO | Pastillas, auto-centrado, teclado y bloqueo futuro | ADR-005 |
+| R-019 | Bloque R4 | Progreso objetivo ponderado y curva esperada por fechas | MVP ampliado | R4 | Alta | IMPLEMENTADO | `src/domain.ts`, pruebas deterministas y radar automático | ADR-006 |
+| R-020 | Bloque R4 | Objetivos e hitos unificados con roadmap legible | MVP ampliado | R4 | Alta | IMPLEMENTADO | Dexie v5 + Goals | ADR-006 |
+| R-021 | Bloque R4 | Navegación y pantallas principales reactivas al idioma | Transversal | R4 | Alta | IMPLEMENTADO PARCIALMENTE | navegación, Goals, Progress, Tasks y Settings; E2E de persistencia | Auditoría exhaustiva de diálogos heredados continúa |
+| R-022 | Bloque R4 | Google Calendar y Tasks exclusivamente entrantes | Integración | R4 | Alta | IMPLEMENTADO LOCALMENTE | scopes readonly, adaptador y pruebas de mapeo | Credencial/cuenta real requerida |

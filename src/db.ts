@@ -1,83 +1,196 @@
-import Dexie, { type EntityTable } from 'dexie';
-import type { Area, AreaQuarterPlan, Budget, CalendarEvent, ExerciseSession, FinancialCategory, FinancialGoal, FinancialTransaction, FocusSession, Habit, HabitLog, Milestone, MonthlyAreaRating, MonthlyLifeReview, NutritionLog, Profile, Project, Quarter, SleepLog, Task, WellbeingLog, WorkoutRoutine } from './domain';
-import { inferLegacyClassification, migrateLegacyTask } from './domain';
+import Dexie, { type EntityTable } from "dexie";
+import type {
+  Area,
+  AreaProgressSnapshot,
+  AreaQuarterPlan,
+  Budget,
+  CalendarEvent,
+  ExerciseSession,
+  FinancialCategory,
+  FinancialGoal,
+  FinancialTransaction,
+  FocusSession,
+  Habit,
+  HabitLog,
+  Milestone,
+  MonthlyAreaRating,
+  MonthlyLifeReview,
+  NutritionLog,
+  Profile,
+  Project,
+  Quarter,
+  SleepLog,
+  Task,
+  WellbeingLog,
+  WorkoutRoutine,
+} from "./domain";
+import {
+  equalWeights,
+  inferLegacyClassification,
+  migrateLegacyTask,
+  milestoneToProject,
+} from "./domain";
 
 class ProductivityDatabase extends Dexie {
-  profiles!: EntityTable<Profile, 'id'>;
-  quarters!: EntityTable<Quarter, 'id'>;
-  areas!: EntityTable<Area, 'id'>;
-  projects!: EntityTable<Project, 'id'>;
-  tasks!: EntityTable<Task, 'id'>;
-  habits!: EntityTable<Habit, 'id'>;
-  habitLogs!: EntityTable<HabitLog, 'id'>;
-  calendarEvents!: EntityTable<CalendarEvent, 'id'>;
-  focusSessions!: EntityTable<FocusSession, 'id'>;
-  milestones!: EntityTable<Milestone, 'id'>;
-  areaQuarterPlans!: EntityTable<AreaQuarterPlan, 'id'>;
-  monthlyLifeReviews!: EntityTable<MonthlyLifeReview, 'id'>;
-  monthlyAreaRatings!: EntityTable<MonthlyAreaRating, 'id'>;
-  workoutRoutines!: EntityTable<WorkoutRoutine, 'id'>;
-  exerciseSessions!: EntityTable<ExerciseSession, 'id'>;
-  sleepLogs!: EntityTable<SleepLog, 'id'>;
-  nutritionLogs!: EntityTable<NutritionLog, 'id'>;
-  wellbeingLogs!: EntityTable<WellbeingLog, 'id'>;
-  financialCategories!: EntityTable<FinancialCategory, 'id'>;
-  financialTransactions!: EntityTable<FinancialTransaction, 'id'>;
-  budgets!: EntityTable<Budget, 'id'>;
-  financialGoals!: EntityTable<FinancialGoal, 'id'>;
+  profiles!: EntityTable<Profile, "id">;
+  quarters!: EntityTable<Quarter, "id">;
+  areas!: EntityTable<Area, "id">;
+  projects!: EntityTable<Project, "id">;
+  tasks!: EntityTable<Task, "id">;
+  habits!: EntityTable<Habit, "id">;
+  habitLogs!: EntityTable<HabitLog, "id">;
+  calendarEvents!: EntityTable<CalendarEvent, "id">;
+  focusSessions!: EntityTable<FocusSession, "id">;
+  milestones!: EntityTable<Milestone, "id">;
+  areaQuarterPlans!: EntityTable<AreaQuarterPlan, "id">;
+  monthlyLifeReviews!: EntityTable<MonthlyLifeReview, "id">;
+  monthlyAreaRatings!: EntityTable<MonthlyAreaRating, "id">;
+  workoutRoutines!: EntityTable<WorkoutRoutine, "id">;
+  exerciseSessions!: EntityTable<ExerciseSession, "id">;
+  sleepLogs!: EntityTable<SleepLog, "id">;
+  nutritionLogs!: EntityTable<NutritionLog, "id">;
+  wellbeingLogs!: EntityTable<WellbeingLog, "id">;
+  financialCategories!: EntityTable<FinancialCategory, "id">;
+  financialTransactions!: EntityTable<FinancialTransaction, "id">;
+  budgets!: EntityTable<Budget, "id">;
+  financialGoals!: EntityTable<FinancialGoal, "id">;
+  areaProgressSnapshots!: EntityTable<AreaProgressSnapshot, "id">;
 
   constructor() {
-    super('productivity-local');
+    super("productivity-local");
     this.version(1).stores({
-      profiles: 'id',
-      quarters: 'id, startsAt, endsAt',
-      areas: 'id, quarterId, name, archived, createdAt',
-      projects: 'id, areaId, endDate, completed',
-      tasks: 'id, areaId, projectId, dueDate, completed, createdAt',
-      habits: 'id, areaId, projectId, archived, createdAt',
-      habitLogs: 'id, habitId, date, [habitId+date]',
-      calendarEvents: 'id, startsAt, endsAt, googleEventId, updatedAt',
-      focusSessions: 'id, taskId, completedAt'
+      profiles: "id",
+      quarters: "id, startsAt, endsAt",
+      areas: "id, quarterId, name, archived, createdAt",
+      projects: "id, areaId, endDate, completed",
+      tasks: "id, areaId, projectId, dueDate, completed, createdAt",
+      habits: "id, areaId, projectId, archived, createdAt",
+      habitLogs: "id, habitId, date, [habitId+date]",
+      calendarEvents: "id, startsAt, endsAt, googleEventId, updatedAt",
+      focusSessions: "id, taskId, completedAt",
     });
-    this.version(2).stores({
-      projects: 'id, areaId, endDate, completed, archived'
-    }).upgrade(transaction => transaction.table('projects').toCollection().modify(project => {
-      if (project.archived === undefined) project.archived = false;
-    }));
-    this.version(3).stores({
-      areas: 'id, year, name, archived, createdAt, archivedAt',
-      projects: 'id, areaId, endDate, completed, archived, *quarterIds',
-      tasks: 'id, areaId, projectId, quarterId, scheduledDate, dueDate, completed, createdAt',
-      milestones: 'id, areaId, projectId, quarterId, plannedDate, completed',
-      areaQuarterPlans: 'id, areaId, quarterId, [areaId+quarterId]',
-      monthlyLifeReviews: 'id, profileId, [year+month], updatedAt',
-      monthlyAreaRatings: 'id, reviewId, areaId, [reviewId+areaId]',
-      workoutRoutines: 'id, areaId, archived, createdAt',
-      exerciseSessions: 'id, routineId, activity, date, areaId, projectId, habitId',
-      sleepLogs: 'id, date, startsAt',
-      nutritionLogs: 'id, occurredAt, mealType',
-      wellbeingLogs: 'id, date',
-      financialCategories: 'id, name, archived',
-      financialTransactions: 'id, date, type, categoryId, currency, areaId, projectId',
-      budgets: 'id, period, periodKey, categoryId',
-      financialGoals: 'id, status, currency'
-    }).upgrade(async transaction => {
-      const now = new Date();
-      await transaction.table('areas').toCollection().modify(area => {
-        area.year ??= Number(String(area.quarterId ?? `${now.getFullYear()}-Q1`).slice(0, 4));
+    this.version(2)
+      .stores({
+        projects: "id, areaId, endDate, completed, archived",
+      })
+      .upgrade((transaction) =>
+        transaction
+          .table("projects")
+          .toCollection()
+          .modify((project) => {
+            if (project.archived === undefined) project.archived = false;
+          }),
+      );
+    this.version(3)
+      .stores({
+        areas: "id, year, name, archived, createdAt, archivedAt",
+        projects: "id, areaId, endDate, completed, archived, *quarterIds",
+        tasks:
+          "id, areaId, projectId, quarterId, scheduledDate, dueDate, completed, createdAt",
+        milestones: "id, areaId, projectId, quarterId, plannedDate, completed",
+        areaQuarterPlans: "id, areaId, quarterId, [areaId+quarterId]",
+        monthlyLifeReviews: "id, profileId, [year+month], updatedAt",
+        monthlyAreaRatings: "id, reviewId, areaId, [reviewId+areaId]",
+        workoutRoutines: "id, areaId, archived, createdAt",
+        exerciseSessions:
+          "id, routineId, activity, date, areaId, projectId, habitId",
+        sleepLogs: "id, date, startsAt",
+        nutritionLogs: "id, occurredAt, mealType",
+        wellbeingLogs: "id, date",
+        financialCategories: "id, name, archived",
+        financialTransactions:
+          "id, date, type, categoryId, currency, areaId, projectId",
+        budgets: "id, period, periodKey, categoryId",
+        financialGoals: "id, status, currency",
+      })
+      .upgrade(async (transaction) => {
+        const now = new Date();
+        await transaction
+          .table("areas")
+          .toCollection()
+          .modify((area) => {
+            area.year ??= Number(
+              String(area.quarterId ?? `${now.getFullYear()}-Q1`).slice(0, 4),
+            );
+          });
+        await transaction
+          .table("projects")
+          .toCollection()
+          .modify((project) => {
+            project.quarterIds ??= [quarterForDate(project.endDate)];
+          });
+        await transaction
+          .table("tasks")
+          .toCollection()
+          .modify((task) => {
+            Object.assign(task, migrateLegacyTask(task));
+          });
       });
-      await transaction.table('projects').toCollection().modify(project => {
-        project.quarterIds ??= [quarterForDate(project.endDate)];
+    this.version(4)
+      .stores({
+        financialTransactions:
+          "id, date, type, classification, categoryId, currency, areaId, projectId",
+      })
+      .upgrade((transaction) =>
+        transaction
+          .table("financialTransactions")
+          .toCollection()
+          .modify((item) => {
+            item.classification ??= inferLegacyClassification(item);
+          }),
+      );
+    this.version(5)
+      .stores({
+        projects:
+          "id, areaId, endDate, completed, completedAt, archived, *quarterIds",
+        tasks:
+          "id, areaId, projectId, quarterId, scheduledDate, dueDate, completed, source, [remoteAccount+remoteId], createdAt",
+        calendarEvents:
+          "id, startsAt, endsAt, source, googleEventId, [remoteAccount+googleEventId], updatedAt",
+        areaProgressSnapshots:
+          "id, areaId, [year+month], [areaId+year+month], createdAt",
+      })
+      .upgrade(async (transaction) => {
+        const projects = transaction.table("projects");
+        const milestones = await transaction.table("milestones").toArray();
+        for (const milestone of milestones) {
+          const existing = await projects.get(milestone.id);
+          if (!existing) await projects.put(milestoneToProject(milestone));
+        }
+        const allProjects = await projects.toArray();
+        const byArea = new Map<string, typeof allProjects>();
+        for (const project of allProjects) {
+          const list = byArea.get(project.areaId) ?? [];
+          list.push(project);
+          byArea.set(project.areaId, list);
+          if (project.completed && !project.completedAt)
+            project.completedAt = project.createdAt;
+          project.originalEndDate ??= project.endDate;
+          await projects.put(project);
+        }
+        for (const list of byArea.values()) {
+          if (list.every((project) => project.weight === undefined)) {
+            const weights = equalWeights(list.length);
+            await Promise.all(
+              list.map((project, index) =>
+                projects.update(project.id, { weight: weights[index] }),
+              ),
+            );
+          }
+        }
+        await transaction
+          .table("tasks")
+          .toCollection()
+          .modify((task) => {
+            task.source ??= "local";
+          });
+        await transaction
+          .table("calendarEvents")
+          .toCollection()
+          .modify((event) => {
+            event.source ??= event.googleEventId ? "google" : "local";
+          });
       });
-      await transaction.table('tasks').toCollection().modify(task => {
-        Object.assign(task, migrateLegacyTask(task));
-      });
-    });
-    this.version(4).stores({
-      financialTransactions: 'id, date, type, classification, categoryId, currency, areaId, projectId'
-    }).upgrade(transaction => transaction.table('financialTransactions').toCollection().modify(item => {
-      item.classification ??= inferLegacyClassification(item);
-    }));
   }
 }
 

@@ -353,3 +353,11 @@ textarea { min-height: 130px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.progress-comparison { display:flex; flex-wrap:wrap; gap:.75rem 1.25rem; align-items:center; margin-top:1rem }
+.criterion { margin:1rem 0; padding:.85rem 1rem; border-left:3px solid var(--accent); background:color-mix(in srgb,var(--accent) 8%,transparent) }
+.goal-actions,.timeline-boundary { display:flex; gap:.75rem; flex-wrap:wrap; margin:.8rem 0 }
+.timeline-boundary { color:var(--muted); font-size:.78rem; letter-spacing:.12em }
+.roadmap-item.overdue .roadmap-card { border-color:#d66d75 }
+.source-badge { display:inline-flex; margin-left:.5rem; padding:.15rem .45rem; border:1px solid #5b9cf6; border-radius:999px; color:#8dbaff }
+.progress-area-card { display:grid; gap:.55rem }

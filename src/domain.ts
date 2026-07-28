@@ -1,6 +1,12 @@
-export type Theme = 'light' | 'dark' | 'system';
-export type AreaStatus = 'on-track' | 'at-risk';
-export type CalendarViewMode = 'day' | 'four-days' | 'week' | 'month' | 'year' | 'agenda';
+export type Theme = "light" | "dark" | "system";
+export type AreaStatus = "ahead" | "on-track" | "at-risk" | "completed";
+export type CalendarViewMode =
+  | "day"
+  | "four-days"
+  | "week"
+  | "month"
+  | "year"
+  | "agenda";
 
 export interface Profile {
   id: string;
@@ -9,7 +15,7 @@ export interface Profile {
   setupVersion: number;
   theme: Theme;
   accent: string;
-  language: 'es' | 'en';
+  language: "es" | "en";
   notificationsEnabled: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
@@ -48,6 +54,9 @@ export interface Project {
   progressOverride?: number;
   endDate: string;
   completed: boolean;
+  completedAt?: string;
+  weight?: number;
+  originalEndDate?: string;
   archived: boolean;
   createdAt: string;
   quarterIds?: string[];
@@ -66,43 +75,178 @@ export interface Task {
   completed: boolean;
   completedAt?: string;
   createdAt: string;
+  source?: "local" | "google";
+  remoteId?: string;
+  remoteAccount?: string;
+  remoteListId?: string;
+  remoteListName?: string;
+  remoteUpdatedAt?: string;
+  remoteUrl?: string;
+  description?: string;
 }
 
 export interface Milestone {
-  id: string; name: string; areaId?: string; projectId?: string; quarterId: string; plannedDate: string;
-  completed: boolean; completedAt?: string; createdAt: string;
+  id: string;
+  name: string;
+  areaId?: string;
+  projectId?: string;
+  quarterId: string;
+  plannedDate: string;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
 }
 
 export interface AreaQuarterPlan {
-  id: string; areaId: string; quarterId: string; desiredState: string; createdAt: string; updatedAt: string;
+  id: string;
+  areaId: string;
+  quarterId: string;
+  desiredState: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface MonthlyLifeReview {
-  id: string; profileId: string; year: number; month: number; createdAt: string; updatedAt: string;
+  id: string;
+  profileId: string;
+  year: number;
+  month: number;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface MonthlyAreaRating {
-  id: string; reviewId: string; areaId: string; areaNameSnapshot: string; areaDescriptionSnapshot?: string;
-  score: number; note?: string; createdAt: string; updatedAt: string;
+  id: string;
+  reviewId: string;
+  areaId: string;
+  areaNameSnapshot: string;
+  areaDescriptionSnapshot?: string;
+  score: number;
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface AreaProgressSnapshot {
+  id: string;
+  areaId: string;
+  year: number;
+  month: number;
+  areaName: string;
+  desiredState: string;
+  actual: number;
+  expected: number;
+  completedGoals: number;
+  totalGoals: number;
+  status: AreaStatus;
+  cutoff: string;
+  createdAt: string;
 }
 
-export interface WorkoutRoutine { id: string; name: string; areaId?: string; archived: boolean; createdAt: string }
-export interface ExerciseSession { id: string; routineId?: string; activity: string; date: string; durationMinutes: number; distanceKm?: number; notes?: string; areaId?: string; projectId?: string; habitId?: string; createdAt: string }
-export interface SleepLog { id: string; date: string; startsAt: string; endsAt: string; quality?: number; note?: string; createdAt: string }
-export interface NutritionLog { id: string; occurredAt: string; mealType: string; description: string; waterMl?: number; note?: string; attachmentName?: string; createdAt: string }
-export interface WellbeingLog { id: string; date: string; energy: number; general: number; stress?: number; note?: string; createdAt: string }
+export interface WorkoutRoutine {
+  id: string;
+  name: string;
+  areaId?: string;
+  archived: boolean;
+  createdAt: string;
+}
+export interface ExerciseSession {
+  id: string;
+  routineId?: string;
+  activity: string;
+  date: string;
+  durationMinutes: number;
+  distanceKm?: number;
+  notes?: string;
+  areaId?: string;
+  projectId?: string;
+  habitId?: string;
+  createdAt: string;
+}
+export interface SleepLog {
+  id: string;
+  date: string;
+  startsAt: string;
+  endsAt: string;
+  quality?: number;
+  note?: string;
+  createdAt: string;
+}
+export interface NutritionLog {
+  id: string;
+  occurredAt: string;
+  mealType: string;
+  description: string;
+  waterMl?: number;
+  note?: string;
+  attachmentName?: string;
+  createdAt: string;
+}
+export interface WellbeingLog {
+  id: string;
+  date: string;
+  energy: number;
+  general: number;
+  stress?: number;
+  note?: string;
+  createdAt: string;
+}
 
-export interface FinancialCategory { id: string; name: string; color: string; archived: boolean; createdAt: string }
-export type FinancialClassification = 'fixed' | 'variable' | 'smallExpense' | 'occasional';
-export interface FinancialTransaction { id: string; type: 'income' | 'expense'; classification?: FinancialClassification; amountMinor: number; currency: string; date: string; time?: string; categoryId?: string; categoryName?: string; description?: string; paymentMethod?: string; recurring?: boolean; areaId?: string; projectId?: string; createdAt: string }
-export interface Budget { id: string; name: string; period: 'monthly' | 'quarterly'; periodKey: string; amountMinor: number; currency: string; categoryId?: string; warningPercent: number; createdAt: string }
-export interface FinancialGoal { id: string; name: string; targetMinor: number; currentMinor: number; currency: string; dueDate?: string; status: 'active' | 'completed' | 'archived'; createdAt: string }
+export interface FinancialCategory {
+  id: string;
+  name: string;
+  color: string;
+  archived: boolean;
+  createdAt: string;
+}
+export type FinancialClassification =
+  | "fixed"
+  | "variable"
+  | "smallExpense"
+  | "occasional";
+export interface FinancialTransaction {
+  id: string;
+  type: "income" | "expense";
+  classification?: FinancialClassification;
+  amountMinor: number;
+  currency: string;
+  date: string;
+  time?: string;
+  categoryId?: string;
+  categoryName?: string;
+  description?: string;
+  paymentMethod?: string;
+  recurring?: boolean;
+  areaId?: string;
+  projectId?: string;
+  createdAt: string;
+}
+export interface Budget {
+  id: string;
+  name: string;
+  period: "monthly" | "quarterly";
+  periodKey: string;
+  amountMinor: number;
+  currency: string;
+  categoryId?: string;
+  warningPercent: number;
+  createdAt: string;
+}
+export interface FinancialGoal {
+  id: string;
+  name: string;
+  targetMinor: number;
+  currentMinor: number;
+  currency: string;
+  dueDate?: string;
+  status: "active" | "completed" | "archived";
+  createdAt: string;
+}
 
 export interface Habit {
   id: string;
   name: string;
   areaId: string;
   projectId?: string;
-  frequency: 'daily' | 'weekdays' | 'weekly-count';
+  frequency: "daily" | "weekdays" | "weekly-count";
   daysOfWeek?: number[];
   weeklyTarget?: number;
   archived: boolean;
@@ -132,6 +276,10 @@ export interface CalendarEvent {
   googleEventId?: string;
   updatedAt: string;
   createdAt: string;
+  source?: "local" | "google";
+  remoteAccount?: string;
+  remoteUrl?: string;
+  remoteColorId?: string;
 }
 
 export interface FocusSession {
@@ -139,7 +287,7 @@ export interface FocusSession {
   taskId?: string;
   plannedMinutes: number;
   actualMinutes: number;
-  quality: 'full' | 'partial' | 'insufficient';
+  quality: "full" | "partial" | "insufficient";
   completedAt: string;
 }
 
@@ -150,55 +298,116 @@ export function quarterFor(date = new Date()) {
   return {
     id: `${date.getFullYear()}-Q${Math.floor(startMonth / 3) + 1}`,
     startsAt: localDate(start),
-    endsAt: localDate(end)
+    endsAt: localDate(end),
   };
 }
 
 export function quartersForYear(year: number) {
-  return Array.from({ length: 4 }, (_, index) => quarterFor(new Date(year, index * 3, 15)));
+  return Array.from({ length: 4 }, (_, index) =>
+    quarterFor(new Date(year, index * 3, 15)),
+  );
 }
 
 export function classifyPendingTasks(tasks: Task[], today: string) {
-  const pending = tasks.filter(task => !task.completed);
+  const pending = tasks.filter((task) => !task.completed);
   return {
-    overdue: pending.filter(task => task.scheduledDate && task.scheduledDate < today),
-    today: pending.filter(task => task.scheduledDate === today),
-    upcoming: pending.filter(task => task.scheduledDate && task.scheduledDate > today).sort(taskScheduleSort),
-    unscheduled: pending.filter(task => !task.scheduledDate)
+    overdue: pending.filter(
+      (task) => task.scheduledDate && task.scheduledDate < today,
+    ),
+    today: pending.filter((task) => task.scheduledDate === today),
+    upcoming: pending
+      .filter((task) => task.scheduledDate && task.scheduledDate > today)
+      .sort(taskScheduleSort),
+    unscheduled: pending.filter((task) => !task.scheduledDate),
   };
 }
 
 export function taskScheduleSort(a: Task, b: Task) {
-  return `${a.scheduledDate ?? '9999'}T${a.scheduledTime ?? '99:99'}`.localeCompare(`${b.scheduledDate ?? '9999'}T${b.scheduledTime ?? '99:99'}`);
+  return `${a.scheduledDate ?? "9999"}T${a.scheduledTime ?? "99:99"}`.localeCompare(
+    `${b.scheduledDate ?? "9999"}T${b.scheduledTime ?? "99:99"}`,
+  );
 }
 
-export function migrateLegacyTask<T extends Partial<Task>>(task: T): T & Pick<Task, 'scheduledDate' | 'quarterId'> {
+export function migrateLegacyTask<T extends Partial<Task>>(
+  task: T,
+): T & Pick<Task, "scheduledDate" | "quarterId"> {
   const scheduledDate = task.scheduledDate ?? task.dueDate;
-  const quarterId = task.quarterId ?? (scheduledDate ? quarterFor(new Date(`${scheduledDate}T12:00:00`)).id : undefined);
+  const quarterId =
+    task.quarterId ??
+    (scheduledDate
+      ? quarterFor(new Date(`${scheduledDate}T12:00:00`)).id
+      : undefined);
   return { ...task, scheduledDate, quarterId };
 }
 
-export function validLifeScore(score: number) { return Number.isInteger(score) && score >= 0 && score <= 10; }
-export function sleepDurationMinutes(startsAt: string, endsAt: string) { return Math.max(0, Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000)); }
+export function validLifeScore(score: number) {
+  return Number.isInteger(score) && score >= 0 && score <= 10;
+}
+export function sleepDurationMinutes(startsAt: string, endsAt: string) {
+  return Math.max(
+    0,
+    Math.round(
+      (new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000,
+    ),
+  );
+}
 export function financialSummary(items: FinancialTransaction[]) {
-  const income = items.filter(item => item.type === 'income').reduce((sum, item) => sum + item.amountMinor, 0);
-  const expense = items.filter(item => item.type === 'expense').reduce((sum, item) => sum + item.amountMinor, 0);
+  const income = items
+    .filter((item) => item.type === "income")
+    .reduce((sum, item) => sum + item.amountMinor, 0);
+  const expense = items
+    .filter((item) => item.type === "expense")
+    .reduce((sum, item) => sum + item.amountMinor, 0);
   return { income, expense, balance: income - expense };
 }
 export function budgetUsage(budget: Budget, items: FinancialTransaction[]) {
-  const used = items.filter(item => item.type === 'expense' && (!budget.categoryId || item.categoryId === budget.categoryId)).reduce((sum, item) => sum + item.amountMinor, 0);
-  return { used, remaining: budget.amountMinor - used, percent: budget.amountMinor ? Math.round(used / budget.amountMinor * 100) : 0 };
+  const used = items
+    .filter(
+      (item) =>
+        item.type === "expense" &&
+        (!budget.categoryId || item.categoryId === budget.categoryId),
+    )
+    .reduce((sum, item) => sum + item.amountMinor, 0);
+  return {
+    used,
+    remaining: budget.amountMinor - used,
+    percent: budget.amountMinor
+      ? Math.round((used / budget.amountMinor) * 100)
+      : 0,
+  };
 }
 
-export function isValidFinancialClassification(type: FinancialTransaction['type'], classification?: FinancialClassification) {
+export function isValidFinancialClassification(
+  type: FinancialTransaction["type"],
+  classification?: FinancialClassification,
+) {
   if (!classification) return true;
-  return type === 'expense'
-    ? ['fixed', 'variable', 'smallExpense'].includes(classification)
-    : ['fixed', 'variable', 'occasional'].includes(classification);
+  return type === "expense"
+    ? ["fixed", "variable", "smallExpense"].includes(classification)
+    : ["fixed", "variable", "occasional"].includes(classification);
 }
 
-export function inferLegacyClassification(item: Pick<FinancialTransaction, 'type' | 'recurring'>): FinancialClassification | undefined {
-  return item.recurring ? 'fixed' : undefined;
+export function inferLegacyClassification(
+  item: Pick<FinancialTransaction, "type" | "recurring">,
+): FinancialClassification | undefined {
+  return item.recurring ? "fixed" : undefined;
+}
+
+export function milestoneToProject(milestone: Milestone): Project {
+  return {
+    id: milestone.id,
+    areaId: milestone.areaId ?? "",
+    name: milestone.name,
+    measurableResult: milestone.name,
+    completionCriteria: milestone.name,
+    endDate: milestone.plannedDate,
+    originalEndDate: milestone.plannedDate,
+    completed: milestone.completed,
+    completedAt: milestone.completedAt,
+    archived: false,
+    createdAt: milestone.createdAt,
+    quarterIds: [milestone.quarterId],
+  };
 }
 
 export function localDate(date: Date) {
@@ -208,58 +417,169 @@ export function localDate(date: Date) {
 
 export function taskCompletionRate(tasks: Task[]) {
   if (!tasks.length) return 0;
-  return Math.round(tasks.filter(task => task.completed).length / tasks.length * 100);
+  return Math.round(
+    (tasks.filter((task) => task.completed).length / tasks.length) * 100,
+  );
 }
 
 export function completionRate(tasks: Task[]) {
   return taskCompletionRate(tasks);
 }
 
-export function objectiveProgress(project: Project, tasks: Task[]) {
-  if (project.completed) return 100;
-  if (project.progressOverride !== undefined) return project.progressOverride;
-  return taskCompletionRate(tasks.filter(task => task.projectId === project.id));
+export const AREA_STATUS_TOLERANCE = 5;
+
+export function equalWeights(count: number) {
+  if (count <= 0) return [];
+  const base = Math.floor(10000 / count) / 100;
+  const values = Array.from({ length: count }, () => base);
+  values[values.length - 1] = Number((100 - base * (count - 1)).toFixed(2));
+  return values;
 }
 
-export function areaProgress(areaId: string, projects: Project[], tasks: Task[]) {
-  const related = projects.filter(project => project.areaId === areaId);
+export function validWeights(projects: Pick<Project, "weight">[]) {
+  return (
+    Math.abs(
+      projects.reduce((sum, project) => sum + (project.weight ?? 0), 0) - 100,
+    ) < 0.001
+  );
+}
+
+export function objectiveProgress(
+  project: Project,
+  tasks: Task[] = [],
+  cutoff?: Date,
+) {
+  void tasks;
+  if (!project.completed || !project.completedAt)
+    return project.completed && !cutoff ? 100 : 0;
+  return !cutoff || new Date(project.completedAt) <= cutoff ? 100 : 0;
+}
+
+export function areaProgress(
+  areaId: string,
+  projects: Project[],
+  tasks: Task[] = [],
+  cutoff?: Date,
+) {
+  void tasks;
+  const related = projects.filter((project) => project.areaId === areaId);
   if (!related.length) return 0;
-  return Math.round(related.reduce((sum, project) => sum + objectiveProgress(project, tasks), 0) / related.length);
+  const fallback = equalWeights(related.length);
+  return related.reduce(
+    (sum, project, index) =>
+      sum +
+      (objectiveProgress(project, [], cutoff) === 100
+        ? (project.weight ?? fallback[index])
+        : 0),
+    0,
+  );
 }
 
-export function expectedQuarterProgress(startsAt: string, endsAt: string, now = new Date()) {
+export function expectedQuarterProgress(
+  startsAt: string,
+  endsAt: string,
+  now = new Date(),
+  projects: Pick<Project, "endDate" | "weight">[] = [],
+) {
   const start = new Date(`${startsAt}T00:00:00`);
   const end = new Date(`${endsAt}T23:59:59`);
   if (now <= start) return 0;
   if (now >= end) return 100;
-  return Math.round((now.getTime() - start.getTime()) / (end.getTime() - start.getTime()) * 100);
+  if (!projects.length)
+    return (
+      ((now.getTime() - start.getTime()) / (end.getTime() - start.getTime())) *
+      100
+    );
+  const fallback = equalWeights(projects.length);
+  const rawPoints = projects
+    .map((project, index) => ({
+      at: Math.min(
+        end.getTime(),
+        Math.max(
+          start.getTime(),
+          new Date(`${project.endDate || endsAt}T23:59:59`).getTime(),
+        ),
+      ),
+      weight: project.weight ?? fallback[index],
+    }))
+    .sort((a, b) => a.at - b.at);
+  const points = rawPoints.reduce<{ at: number; weight: number }[]>(
+    (grouped, point) => {
+      const last = grouped[grouped.length - 1];
+      if (last?.at === point.at) last.weight += point.weight;
+      else grouped.push({ ...point });
+      return grouped;
+    },
+    [],
+  );
+  let previousAt = start.getTime();
+  let previousProgress = 0;
+  let cumulative = 0;
+  for (const point of points) {
+    cumulative += point.weight;
+    if (now.getTime() <= point.at) {
+      if (point.at === previousAt) return cumulative;
+      return (
+        previousProgress +
+        ((cumulative - previousProgress) * (now.getTime() - previousAt)) /
+          (point.at - previousAt)
+      );
+    }
+    previousAt = point.at;
+    previousProgress = cumulative;
+  }
+  return (
+    previousProgress +
+    ((100 - previousProgress) * (now.getTime() - previousAt)) /
+      (end.getTime() - previousAt)
+  );
 }
 
-export function areaStatus(areaId: string, projects: Project[], tasks: Task[], expected: number): AreaStatus {
-  const related = projects.filter(project => project.areaId === areaId);
-  const overdue = related.some(project => !project.completed && new Date(`${project.endDate}T23:59:59`) < new Date());
-  return overdue || areaProgress(areaId, projects, tasks) + 15 < expected ? 'at-risk' : 'on-track';
+export function areaStatus(
+  areaId: string,
+  projects: Project[],
+  tasks: Task[],
+  expected: number,
+): AreaStatus {
+  const actual = areaProgress(areaId, projects, tasks);
+  return progressStatus(actual, expected);
+}
+
+export function progressStatus(actual: number, expected: number): AreaStatus {
+  if (actual >= 100) return "completed";
+  if (actual > expected + AREA_STATUS_TOLERANCE) return "ahead";
+  if (actual < expected - AREA_STATUS_TOLERANCE) return "at-risk";
+  return "on-track";
 }
 
 export function isHabitScheduled(habit: Habit, date: Date) {
-  if (habit.frequency === 'daily') return true;
-  if (habit.frequency === 'weekdays') return (habit.daysOfWeek ?? [1, 2, 3, 4, 5]).includes(date.getDay());
+  if (habit.frequency === "daily") return true;
+  if (habit.frequency === "weekdays")
+    return (habit.daysOfWeek ?? [1, 2, 3, 4, 5]).includes(date.getDay());
   return true;
 }
 
 export function activeProjects(projects: Project[]) {
-  return projects.filter(project => !project.archived);
+  return projects.filter((project) => !project.archived);
 }
 
 export function referencesAfterAreaDeletion(areaId: string, tasks: Task[]) {
   return tasks
-    .filter(task => task.areaId === areaId)
-    .map(task => ({ ...task, areaId: undefined, projectId: undefined }));
+    .filter((task) => task.areaId === areaId)
+    .map((task) => ({ ...task, areaId: undefined, projectId: undefined }));
 }
 
-export function referencesAfterProjectDeletion(projectId: string, tasks: Task[], habits: Habit[]) {
+export function referencesAfterProjectDeletion(
+  projectId: string,
+  tasks: Task[],
+  habits: Habit[],
+) {
   return {
-    tasks: tasks.filter(task => task.projectId === projectId).map(task => ({ ...task, projectId: undefined })),
-    habits: habits.filter(habit => habit.projectId === projectId).map(habit => ({ ...habit, projectId: undefined }))
+    tasks: tasks
+      .filter((task) => task.projectId === projectId)
+      .map((task) => ({ ...task, projectId: undefined })),
+    habits: habits
+      .filter((habit) => habit.projectId === projectId)
+      .map((habit) => ({ ...habit, projectId: undefined })),
   };
 }

@@ -7,18 +7,20 @@
 
 ## Organización
 
-- `Area` → `Project` → `Objective` → `Milestone` → `Task` → `TimeBlock`.
+- `Area` → resultado trimestral → `Project` (Objetivo/Goal) → `Task` y `Habit`.
 - Los niveles son opcionales y una tarea puede ser independiente.
 - `InternalEvent`, `Calendar`, `ExternalEventLink` modelan eventos sin confundirlos con bloques flexibles.
 - `AreaQuarterPlan` conserva el estado deseado de un área por trimestre.
-- `Milestone` representa hitos explícitos asociados a trimestre.
+- `Milestone` se conserva sólo como tabla histórica de compatibilidad; Dexie v5 lo convierte en objetivo con el mismo ID.
 - `Task.scheduledDate` y `Task.scheduledTime` representan ejecución; `dueDate` conserva el límite.
 - Proyectos multitrimestrales usan `quarterIds`.
 
-## Rueda de la vida
+## Progreso por áreas
 
-- `MonthlyLifeReview` identifica la fotografía mensual del perfil.
-- `MonthlyAreaRating` guarda score entero, nota y snapshots históricos de nombre/descripción.
+- El nivel de 0 a 10 es `progresoPonderado / 10`; no admite entrada subjetiva.
+- `Project.weight`, `completedAt`, `endDate` y `originalEndDate` sostienen cálculo e historial.
+- `MonthlyLifeReview` y `MonthlyAreaRating` se conservan para snapshots históricos anteriores y compatibilidad; la interfaz no permite editarlos.
+- `AreaProgressSnapshot` consolida progreso real/esperado, estado y conteos mensuales para que ediciones o eliminaciones posteriores no reescriban meses ya observados.
 
 ## Salud
 
@@ -49,6 +51,14 @@
 - Conserva movimientos, evaluaciones, áreas, relaciones y todas las tablas históricas de Salud.
 
 ## Ejecución
+
+## Migración v5
+
+- Convierte cada `Milestone` histórico en `Project` compatible si su ID todavía no existe.
+- Conserva ID, área, trimestre, fecha prevista, estado, `completedAt` y creación.
+- Distribuye pesos iguales sólo cuando ningún objetivo del área tenía peso.
+- Añade origen local/Google e índices compuestos por cuenta e ID remoto.
+- No elimina tablas, snapshots ni modifica `Profile.onboardingDone`.
 
 - `Habit`, `HabitLog`, `FocusSession`, `UnexpectedEvent`, `AutomationRule`, `Suggestion`, `Decision`.
 

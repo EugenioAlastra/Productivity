@@ -23,3 +23,11 @@
 - Ningún dato sensible se usa para ofertas comerciales sin un consentimiento separado futuro.
 - La voz financiera usa Web Speech del navegador, no conserva audio y no envía transcripciones ni importes a logs técnicos.
 - Interpretar voz sólo genera una propuesta editable; la escritura ocurre después de confirmación explícita.
+
+## Google de solo lectura
+
+- OAuth solicita `calendar.readonly` y `tasks.readonly`, además de identidad básica.
+- Productivity no ejecuta `POST`, `PATCH`, `PUT` ni `DELETE` contra Calendar o Tasks.
+- La cuenta y el ID remoto forman la identidad local; el título y la fecha nunca son la clave primaria de reconciliación.
+- Los elementos remotos se modifican desde Google y se reflejan en la siguiente importación.
+- El token permanece en memoria en el adaptador actual. Al cerrar la PWA no se promete sincronización permanente en segundo plano.

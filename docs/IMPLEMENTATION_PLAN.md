@@ -6,6 +6,7 @@
 | R1 | Rediseño trimestral: áreas, objetivos, hábitos, calendario y progreso | IMPLEMENTADO |
 | R2 | Tareas globales, planificación anual, rueda de la vida y Finanzas | IMPLEMENTADO EN PRUEBA |
 | R3 | Retiro seguro de Salud, finanzas por voz, áreas seguras y selector mensual | VERIFICADO |
+| R4 | Progreso objetivo, roadmap unificado, i18n reactiva y Google entrante | VERIFICADO LOCALMENTE |
 | 1 | Recorrido vertical local, offline y persistente | EN CURSO |
 | 2 | PDF, imágenes y voz experimentales | VERIFICADO LOCALMENTE |
 | 3 | Privacidad, accesibilidad, errores y endurecimiento | NO INICIADO |
@@ -27,9 +28,9 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 23 pruebas aprobadas.
+- `npm run test`: 27 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
-- `npm run test:e2e`: 8/8 aprobadas en Chromium, con perfiles móvil y escritorio.
+- `npm run test:e2e`: 12/12 aprobadas en Chromium, con perfiles móvil y escritorio.
 
 ## Bloque R2
 
@@ -46,3 +47,11 @@
 - Las áreas ofrecen archivar, reasignar o eliminar con inventario y doble confirmación.
 - La rueda mensual usa pastillas desplazables, navegación anual, teclado y bloqueo futuro.
 - Dexie v4 agrega clasificación financiera sin borrar movimientos existentes.
+
+## Bloque R4
+
+- La autoevaluación manual fue reemplazada por progreso ponderado binario e histórico por `completedAt`.
+- Goals presenta resultado trimestral, progreso real/esperado, estado y objetivos con tareas/hábitos secundarios.
+- Hitos se migran a objetivos conservando IDs y dejan de aparecer como concepto independiente.
+- Google Calendar y Google Tasks usan scopes de lectura; los registros remotos son de solo lectura.
+- Dexie v5 añade pesos, fechas reales, origen e identidad remota sin reiniciar onboarding.
