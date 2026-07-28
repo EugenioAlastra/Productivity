@@ -44,6 +44,7 @@ export interface Project {
   progressOverride?: number;
   endDate: string;
   completed: boolean;
+  archived: boolean;
   createdAt: string;
 }
 
@@ -160,4 +161,21 @@ export function isHabitScheduled(habit: Habit, date: Date) {
   if (habit.frequency === 'daily') return true;
   if (habit.frequency === 'weekdays') return (habit.daysOfWeek ?? [1, 2, 3, 4, 5]).includes(date.getDay());
   return true;
+}
+
+export function activeProjects(projects: Project[]) {
+  return projects.filter(project => !project.archived);
+}
+
+export function referencesAfterAreaDeletion(areaId: string, tasks: Task[]) {
+  return tasks
+    .filter(task => task.areaId === areaId)
+    .map(task => ({ ...task, areaId: undefined, projectId: undefined }));
+}
+
+export function referencesAfterProjectDeletion(projectId: string, tasks: Task[], habits: Habit[]) {
+  return {
+    tasks: tasks.filter(task => task.projectId === projectId).map(task => ({ ...task, projectId: undefined })),
+    habits: habits.filter(habit => habit.projectId === projectId).map(habit => ({ ...habit, projectId: undefined }))
+  };
 }

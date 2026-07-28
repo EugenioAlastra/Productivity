@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, CirclePlus, Download,
+  Archive, BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, CirclePlus, Download,
   FileText, Flame, Inbox, Languages, Link2, ListTodo, Moon, Palette, RefreshCw, Settings,
-  Share2, Sun, Target, Unplug, Upload, Volume2
+  Share2, Sun, Target, Trash2, Unplug, Upload, Volume2
 } from 'lucide-react';
 import { createId, db } from './db';
 import type { Area, CalendarEvent, CalendarViewMode, Habit, Profile, Project, Task, Theme } from './domain';
@@ -66,7 +66,7 @@ function QuarterSetup({ profile }: { profile: Profile }) {
       await Promise.all([db.areas.clear(), db.projects.clear(), db.habits.clear(), db.tasks.clear(), db.calendarEvents.clear(), db.habitLogs.clear()]);
       await db.quarters.put({ ...quarter, reviewCompleted: false, createdAt: now });
       await db.areas.bulkPut(areas.map((item, index) => ({ id: item.id, quarterId: quarter.id, name: item.name.trim(), desiredState: item.desiredState.trim(), color: colors[index % colors.length], archived: false, createdAt: now })));
-      await db.projects.bulkPut(areas.flatMap(item => item.objectives.map(goal => ({ id: goal.id, areaId: item.id, name: goal.name.trim(), reason: goal.reason.trim() || undefined, measurableResult: goal.measurableResult.trim(), completionCriteria: goal.criteria.trim(), endDate: goal.endDate, completed: false, createdAt: now }))));
+      await db.projects.bulkPut(areas.flatMap(item => item.objectives.map(goal => ({ id: goal.id, areaId: item.id, name: goal.name.trim(), reason: goal.reason.trim() || undefined, measurableResult: goal.measurableResult.trim(), completionCriteria: goal.criteria.trim(), endDate: goal.endDate, completed: false, archived: false, createdAt: now }))));
       await db.habits.bulkPut(areas.flatMap(item => item.habits.filter(habit => habit.name.trim()).map(habit => ({ id: habit.id, name: habit.name.trim(), areaId: item.id, projectId: habit.objectiveId || undefined, frequency: habit.frequency, daysOfWeek: habit.weekdays, weeklyTarget: habit.weeklyTarget, archived: false, createdAt: now }))));
       await db.tasks.bulkPut(tasks.filter(task => task.title.trim()).map(task => ({ id: createId(), ...task, projectId: task.projectId || undefined, areaId: task.areaId || undefined, dueDate: task.dueDate || undefined, completed: false, createdAt: now })));
       await db.calendarEvents.bulkPut(events.map(event => ({ ...event, id: createId(), createdAt: now, updatedAt: now })));
@@ -121,8 +121,11 @@ function Workspace({ profile }: { profile: Profile }) {
   const [eventDialog, setEventDialog] = useState<CalendarEvent | 'new'>();
   const [importDialog, setImportDialog] = useState(false);
   const [voiceDialog, setVoiceDialog] = useState(false);
+  const [areaDialog, setAreaDialog] = useState<Area | 'new'>();
+  const [projectDialog, setProjectDialog] = useState<{ areaId: string; project?: Project }>();
+  const [habitDialog, setHabitDialog] = useState<Habit | 'new'>();
   const areas = useLiveQuery(() => db.areas.filter(area => !area.archived).toArray(), []) ?? [];
-  const projects = useLiveQuery(() => db.projects.toArray(), []) ?? [];
+  const projects = useLiveQuery(() => db.projects.filter(project => !project.archived).toArray(), []) ?? [];
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
   const habits = useLiveQuery(() => db.habits.filter(habit => !habit.archived).toArray(), []) ?? [];
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
@@ -149,8 +152,8 @@ function Workspace({ profile }: { profile: Profile }) {
   return <div className="app-shell"><aside className="sidebar"><div className="brand-row"><div className="brand-small">P</div><strong>Productivity</strong></div><nav><Nav tab="today" current={tab} set={setTab} icon={<ListTodo />} label="Today" /><Nav tab="calendar" current={tab} set={setTab} icon={<CalendarDays />} label="Calendar" /><Nav tab="goals" current={tab} set={setTab} icon={<Target />} label="Goals" /><Nav tab="habits" current={tab} set={setTab} icon={<Flame />} label="Habits" /><Nav tab="progress" current={tab} set={setTab} icon={<BarChart3 />} label="Progress" /></nav><Nav tab="settings" current={tab} set={setTab} icon={<Settings />} label="Settings" /></aside><main className="workspace">
     {tab === 'today' && <Today profile={profile} {...common} events={events} onTask={() => setTaskDialog(true)} onEvent={() => setEventDialog('new')} onImport={() => setImportDialog(true)} onVoice={() => setVoiceDialog(true)} />}
     {tab === 'calendar' && <CalendarPage events={events} onEvent={() => setEventDialog('new')} onEdit={setEventDialog} onSync={async () => { try { const count = await syncGoogleCalendar(); setSyncMessage(`Sincronización completa: ${count} cambios.`); } catch (reason) { setSyncMessage(reason instanceof Error ? reason.message : 'No pudimos sincronizar.'); } }} syncMessage={syncMessage} />}
-    {tab === 'goals' && <GoalsPage {...common} />}
-    {tab === 'habits' && <HabitsPage {...common} />}
+    {tab === 'goals' && <GoalsPage {...common} onArea={setAreaDialog} onProject={(areaId, project) => setProjectDialog({ areaId, project })} />}
+    {tab === 'habits' && <HabitsPage {...common} onHabit={setHabitDialog} />}
     {tab === 'progress' && <ProgressPage {...common} />}
     {tab === 'settings' && <SettingsPage profile={profile} currentTab={tab} onGoogleMessage={setSyncMessage} />}
   </main><nav className="bottom-nav">{(['today', 'calendar', 'goals', 'habits', 'progress'] as Tab[]).map(item => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item === 'today' ? <ListTodo /> : item === 'calendar' ? <CalendarDays /> : item === 'goals' ? <Target /> : item === 'habits' ? <Flame /> : <BarChart3 />}</button>)}</nav>
@@ -158,6 +161,9 @@ function Workspace({ profile }: { profile: Profile }) {
     {eventDialog && <EventDialog existing={eventDialog === 'new' ? undefined : eventDialog} onClose={() => setEventDialog(undefined)} />}
     {importDialog && <ImportDialog quarter={quarter} onClose={() => setImportDialog(false)} />}
     {voiceDialog && <VoiceDialog onClose={() => setVoiceDialog(false)} />}
+    {areaDialog && <AreaDialog existing={areaDialog === 'new' ? undefined : areaDialog} quarterId={quarter.id} onClose={() => setAreaDialog(undefined)} />}
+    {projectDialog && <ProjectDialog areaId={projectDialog.areaId} existing={projectDialog.project} quarterEnd={quarter.endsAt} onClose={() => setProjectDialog(undefined)} />}
+    {habitDialog && <HabitDialog areas={areas} projects={projects} existing={habitDialog === 'new' ? undefined : habitDialog} onClose={() => setHabitDialog(undefined)} />}
   </div>;
 }
 
@@ -194,25 +200,25 @@ function CalendarBody({ mode, anchor, events, onEdit }: { mode: CalendarViewMode
   return <div className="time-calendar"><div className="time-head"><span /><div className="time-days" style={{ gridTemplateColumns: `repeat(${count},1fr)` }}>{days.map(day => <strong key={day.toISOString()}>{new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric' }).format(day)}</strong>)}</div></div><div className="time-scroll"><div className="hour-axis">{Array.from({ length: 24 }, (_, hour) => <span key={hour}>{String(hour).padStart(2, '0')}:00</span>)}</div><div className="time-grid" style={{ gridTemplateColumns: `repeat(${count},1fr)` }}>{days.map(day => <div className="time-day" key={day.toISOString()}>{Array.from({ length: 24 }, (_, hour) => <i key={hour} />)}{events.filter(event => event.startsAt.slice(0, 10) === localDate(day) && !event.allDay).map(event => { const startDate = new Date(event.startsAt); const endDate = new Date(event.endsAt); const top = (startDate.getHours() * 60 + startDate.getMinutes()) / 1440 * 1440; const height = Math.max(28, (endDate.getTime() - startDate.getTime()) / 60000); return <article className="timed-event" key={event.id} onClick={() => onEdit(event)} style={{ top, height, background: event.color }}><strong>{event.title}</strong><small>{time(event.startsAt)}–{time(event.endsAt)}</small></article>; })}</div>)}</div></div></div>;
 }
 
-function GoalsPage({ areas, projects, tasks, quarter }: { areas: Area[]; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string } }) {
+function GoalsPage({ areas, projects, tasks, quarter, onArea, onProject }: { areas: Area[]; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string }; onArea: (area: Area | 'new') => void; onProject: (areaId: string, project?: Project) => void }) {
   const [selected, setSelected] = useState<string>();
   const expected = expectedQuarterProgress(quarter.startsAt, quarter.endsAt);
   const area = areas.find(item => item.id === selected);
-  if (area) return <AreaRoadmap area={area} projects={projects.filter(project => project.areaId === area.id)} tasks={tasks} quarter={quarter} onBack={() => setSelected(undefined)} />;
-  return <><header className="page-header"><div><p className="eyebrow">DIRECCIÓN</p><h1>Áreas y objetivos</h1><p>Tu progreso durante este trimestre.</p></div><button className="primary"><CirclePlus /> Añadir área</button></header><div className="cards-grid">{areas.map(item => { const progress = areaProgress(item.id, projects, tasks); const status = areaStatus(item.id, projects, tasks, expected); return <button className="area-card" key={item.id} onClick={() => setSelected(item.id)}><h2>{item.name}</h2><div className="metric-line"><span>{progress}%</span><div><i style={{ width: `${progress}%`, background: item.color }} /></div></div><strong className={status}>Estado: {status === 'on-track' ? 'En orden' : 'En riesgo'}</strong></button>; })}</div></>;
+  if (area) return <AreaRoadmap area={area} projects={projects.filter(project => project.areaId === area.id)} tasks={tasks} quarter={quarter} onBack={() => setSelected(undefined)} onEditArea={() => onArea(area)} onProject={project => onProject(area.id, project)} />;
+  return <><header className="page-header"><div><p className="eyebrow">DIRECCIÓN</p><h1>Áreas y objetivos</h1><p>Tu progreso durante este trimestre.</p></div><button className="primary" onClick={() => onArea('new')}><CirclePlus /> Añadir área</button></header><div className="cards-grid">{areas.map(item => { const progress = areaProgress(item.id, projects, tasks); const status = areaStatus(item.id, projects, tasks, expected); return <button className="area-card" key={item.id} onClick={() => setSelected(item.id)}><h2>{item.name}</h2><div className="metric-line"><span>{progress}%</span><div><i style={{ width: `${progress}%`, background: item.color }} /></div></div><strong className={status}>Estado: {status === 'on-track' ? 'En orden' : 'En riesgo'}</strong></button>; })}</div></>;
 }
 
-function AreaRoadmap({ area, projects, tasks, quarter, onBack }: { area: Area; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string }; onBack: () => void }) {
+function AreaRoadmap({ area, projects, tasks, quarter, onBack, onEditArea, onProject }: { area: Area; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string }; onBack: () => void; onEditArea: () => void; onProject: (project?: Project) => void }) {
   const sorted = [...projects].sort((a, b) => a.endDate.localeCompare(b.endDate));
-  return <><button className="ghost fit" onClick={onBack}><ChevronLeft /> Todas las áreas</button><header className="area-hero"><p className="eyebrow">{area.name}</p><h1>{area.desiredState}</h1><span>{daysUntil(quarter.endsAt)} días restantes</span></header><section className="roadmap"><div className="today-marker">HOY</div>{sorted.map(project => { const related = tasks.filter(task => task.projectId === project.id).sort(dateSort); const progress = objectiveProgress(project, tasks); return <article className={project.completed ? 'roadmap-item done' : 'roadmap-item'} key={project.id}><div className="roadmap-dot" /><div className="roadmap-card"><div className="panel-heading"><div><time>{formatDate(project.endDate)}</time><h2>{project.name}</h2></div><strong>{progress}%</strong></div><p>{project.measurableResult}</p><small>Cumplido cuando: {project.completionCriteria}</small><div className="metric-line"><span /><div><i style={{ width: `${progress}%` }} /></div></div>{related.map(task => <TaskRow key={task.id} task={task} />)}{!related.length && <small>Sin tareas vinculadas todavía.</small>}</div></article>; })}</section></>;
+  return <><div className="toolbar-actions"><button className="ghost fit" onClick={onBack}><ChevronLeft /> Todas las áreas</button><button className="ghost" onClick={onEditArea}>Editar área</button><button className="primary" onClick={() => onProject()}><CirclePlus /> Añadir objetivo</button></div><header className="area-hero"><p className="eyebrow">{area.name}</p><h1>{area.desiredState}</h1><span>{daysUntil(quarter.endsAt)} días restantes</span></header><section className="roadmap"><div className="today-marker">HOY</div>{sorted.map(project => { const related = tasks.filter(task => task.projectId === project.id).sort(dateSort); const progress = objectiveProgress(project, tasks); return <article className={project.completed ? 'roadmap-item done' : 'roadmap-item'} key={project.id}><div className="roadmap-dot" /><div className="roadmap-card"><div className="panel-heading"><div><time>{formatDate(project.endDate)}</time><h2>{project.name}</h2></div><button className="text-button" onClick={() => onProject(project)}>Editar</button><strong>{progress}%</strong></div><p>{project.measurableResult}</p><small>Cumplido cuando: {project.completionCriteria}</small><div className="metric-line"><span /><div><i style={{ width: `${progress}%` }} /></div></div>{related.map(task => <TaskRow key={task.id} task={task} />)}{!related.length && <small>Sin tareas vinculadas todavía.</small>}</div></article>; })}</section></>;
 }
 
-function HabitsPage({ areas, projects, habits, logs, quarter }: { areas: Area[]; projects: Project[]; habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; quarter: { startsAt: string; endsAt: string } }) {
+function HabitsPage({ areas, projects, habits, logs, quarter, onHabit }: { areas: Area[]; projects: Project[]; habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; quarter: { startsAt: string; endsAt: string }; onHabit: (habit: Habit | 'new') => void }) {
   const [filter, setFilter] = useState('all');
   const [date, setDate] = useState(localDate(new Date()));
   const visible = habits.filter(habit => filter === 'all' || habit.areaId === filter);
   const start = filter === 'all' ? quarter.startsAt : areas.find(area => area.id === filter)?.createdAt.slice(0, 10) ?? quarter.startsAt;
-  return <><header className="page-header"><div><p className="eyebrow">CONSTANCIA</p><h1>Hábitos</h1><p>Marcá acciones concretas y observá tu consistencia.</p></div><div className="toolbar-actions"><input type="date" max={localDate(new Date())} min={start} value={date} onChange={event => setDate(event.target.value)} /><button className="primary"><CirclePlus /> Añadir hábito</button></div></header><div className="filter-row"><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>Todas las áreas</button>{areas.map(area => <button className={filter === area.id ? 'active' : ''} key={area.id} onClick={() => setFilter(area.id)}>{area.name}</button>)}</div>{areas.filter(area => filter === 'all' || filter === area.id).map(area => <section className="habit-area" key={area.id}><h2>{area.name}</h2><div className="habit-buttons">{visible.filter(habit => habit.areaId === area.id && isHabitScheduled(habit, new Date(`${date}T12:00:00`))).map(habit => <HabitButton key={habit.id} habit={habit} area={area} project={projects.find(project => project.id === habit.projectId)} date={date} done={logs.some(log => log.habitId === habit.id && log.date === date && log.completed)} />)}</div></section>)}<HabitChart habits={visible} logs={logs} startsAt={start} /></>;
+  return <><header className="page-header"><div><p className="eyebrow">CONSTANCIA</p><h1>Hábitos</h1><p>Marcá acciones concretas y observá tu consistencia.</p></div><div className="toolbar-actions"><input type="date" max={localDate(new Date())} min={start} value={date} onChange={event => setDate(event.target.value)} /><button className="primary" onClick={() => onHabit('new')}><CirclePlus /> Añadir hábito</button></div></header><div className="filter-row"><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>Todas las áreas</button>{areas.map(area => <button className={filter === area.id ? 'active' : ''} key={area.id} onClick={() => setFilter(area.id)}>{area.name}</button>)}</div>{areas.filter(area => filter === 'all' || filter === area.id).map(area => <section className="habit-area" key={area.id}><h2>{area.name}</h2><div className="habit-buttons">{visible.filter(habit => habit.areaId === area.id && isHabitScheduled(habit, new Date(`${date}T12:00:00`))).map(habit => <div className="managed-row" key={habit.id}><HabitButton habit={habit} area={area} project={projects.find(project => project.id === habit.projectId)} date={date} done={logs.some(log => log.habitId === habit.id && log.date === date && log.completed)} /><button className="text-button" onClick={() => onHabit(habit)}>Editar</button></div>)}</div></section>)}<HabitChart habits={visible} logs={logs} startsAt={start} /></>;
 }
 
 function HabitChart({ habits, logs, startsAt }: { habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; startsAt: string }) {
@@ -315,6 +321,57 @@ interface SpeechRecognitionLike {
 }
 interface SpeechRecognitionConstructor { new(): SpeechRecognitionLike }
 interface SpeechWindow extends Window { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor }
+
+function AreaDialog({ existing, quarterId, onClose }: { existing?: Area; quarterId: string; onClose: () => void }) {
+  const [name, setName] = useState(existing?.name ?? '');
+  const [desiredState, setDesiredState] = useState(existing?.desiredState ?? '');
+  const [color, setColor] = useState(existing?.color ?? colors[0]);
+  const remove = async () => {
+    if (!existing || !window.confirm('Se eliminarán sus objetivos, hábitos y registros. Las tareas quedarán sin área. ¿Continuar?')) return;
+    await db.transaction('rw', [db.areas, db.projects, db.habits, db.habitLogs, db.tasks], async () => {
+      const projectIds = (await db.projects.where('areaId').equals(existing.id).primaryKeys()) as string[];
+      const habitIds = (await db.habits.where('areaId').equals(existing.id).primaryKeys()) as string[];
+      await db.tasks.where('areaId').equals(existing.id).modify({ areaId: undefined, projectId: undefined });
+      for (const habitId of habitIds) await db.habitLogs.where('habitId').equals(habitId).delete();
+      await db.habits.where('areaId').equals(existing.id).delete();
+      await db.projects.bulkDelete(projectIds);
+      await db.areas.delete(existing.id);
+    });
+    onClose();
+  };
+  return <Modal onClose={onClose}><form onSubmit={async event => { event.preventDefault(); const now = new Date().toISOString(); await db.areas.put({ id: existing?.id ?? createId(), quarterId, name: name.trim(), desiredState: desiredState.trim(), color, archived: false, createdAt: existing?.createdAt ?? now }); onClose(); }}><h2>{existing ? 'Editar área' : 'Nueva área'}</h2><label>Nombre<input required autoFocus value={name} onChange={event => setName(event.target.value)} /></label><label>Estado deseado al finalizar el trimestre<textarea required value={desiredState} onChange={event => setDesiredState(event.target.value)} /></label><label>Color<input type="color" value={color} onChange={event => setColor(event.target.value)} /></label><footer>{existing && <><button type="button" className="ghost" onClick={async () => { await db.areas.update(existing.id, { archived: true }); onClose(); }}><Archive /> Archivar</button><button type="button" className="danger-button" onClick={() => void remove()}><Trash2 /> Eliminar</button></>}<span className="footer-spacer" /><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="primary">Guardar</button></footer></form></Modal>;
+}
+
+function ProjectDialog({ areaId, existing, quarterEnd, onClose }: { areaId: string; existing?: Project; quarterEnd: string; onClose: () => void }) {
+  const [draft, setDraft] = useState({ name: existing?.name ?? '', measurableResult: existing?.measurableResult ?? '', completionCriteria: existing?.completionCriteria ?? '', reason: existing?.reason ?? '', endDate: existing?.endDate ?? quarterEnd });
+  const remove = async () => {
+    if (!existing || !window.confirm('El objetivo se eliminará. Sus tareas y hábitos seguirán existiendo sin objetivo asociado. ¿Continuar?')) return;
+    await db.transaction('rw', [db.projects, db.tasks, db.habits], async () => {
+      await db.tasks.where('projectId').equals(existing.id).modify({ projectId: undefined });
+      await db.habits.where('projectId').equals(existing.id).modify({ projectId: undefined });
+      await db.projects.delete(existing.id);
+    });
+    onClose();
+  };
+  return <Modal onClose={onClose}><form onSubmit={async event => { event.preventDefault(); await db.projects.put({ id: existing?.id ?? createId(), areaId, ...draft, reason: draft.reason.trim() || undefined, name: draft.name.trim(), measurableResult: draft.measurableResult.trim(), completionCriteria: draft.completionCriteria.trim(), completed: existing?.completed ?? false, archived: false, createdAt: existing?.createdAt ?? new Date().toISOString() }); onClose(); }}><h2>{existing ? 'Editar objetivo' : 'Nuevo objetivo'}</h2><div className="form-grid"><label>Nombre<input required autoFocus value={draft.name} onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></label><label>Fecha límite<input required type="date" value={draft.endDate} onChange={event => setDraft(current => ({ ...current, endDate: event.target.value }))} /></label><label>Resultado medible<input required value={draft.measurableResult} onChange={event => setDraft(current => ({ ...current, measurableResult: event.target.value }))} /></label><label>Criterio de cumplimiento<input required value={draft.completionCriteria} onChange={event => setDraft(current => ({ ...current, completionCriteria: event.target.value }))} /></label><label className="full">Motivo opcional<input value={draft.reason} onChange={event => setDraft(current => ({ ...current, reason: event.target.value }))} /></label></div><footer>{existing && <><button type="button" className="ghost" onClick={async () => { await db.projects.update(existing.id, { archived: true }); onClose(); }}><Archive /> Archivar</button><button type="button" className="danger-button" onClick={() => void remove()}><Trash2 /> Eliminar</button></>}<span className="footer-spacer" /><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="primary">Guardar</button></footer></form></Modal>;
+}
+
+function HabitDialog({ areas, projects, existing, onClose }: { areas: Area[]; projects: Project[]; existing?: Habit; onClose: () => void }) {
+  const [name, setName] = useState(existing?.name ?? '');
+  const [areaId, setAreaId] = useState(existing?.areaId ?? areas[0]?.id ?? '');
+  const [projectId, setProjectId] = useState(existing?.projectId ?? '');
+  const [frequency, setFrequency] = useState<Habit['frequency']>(existing?.frequency ?? 'daily');
+  const [weeklyTarget, setWeeklyTarget] = useState(existing?.weeklyTarget ?? 3);
+  const remove = async () => {
+    if (!existing || !window.confirm('Se eliminará el hábito y todo su historial. ¿Continuar?')) return;
+    await db.transaction('rw', [db.habits, db.habitLogs], async () => {
+      await db.habitLogs.where('habitId').equals(existing.id).delete();
+      await db.habits.delete(existing.id);
+    });
+    onClose();
+  };
+  return <Modal onClose={onClose}><form onSubmit={async event => { event.preventDefault(); await db.habits.put({ id: existing?.id ?? createId(), name: name.trim(), areaId, projectId: projectId || undefined, frequency, weeklyTarget: frequency === 'weekly-count' ? weeklyTarget : undefined, daysOfWeek: frequency === 'weekdays' ? existing?.daysOfWeek ?? [1, 2, 3, 4, 5] : undefined, archived: false, createdAt: existing?.createdAt ?? new Date().toISOString() }); onClose(); }}><h2>{existing ? 'Editar hábito' : 'Nuevo hábito'}</h2><label>Nombre<input required autoFocus value={name} onChange={event => setName(event.target.value)} /></label><label>Área<select required value={areaId} onChange={event => { setAreaId(event.target.value); setProjectId(''); }}>{areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}</select></label><label>Objetivo relacionado<select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">Ninguno</option>{projects.filter(project => project.areaId === areaId).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label><label>Frecuencia<select value={frequency} onChange={event => setFrequency(event.target.value as Habit['frequency'])}><option value="daily">Todos los días</option><option value="weekdays">Días hábiles</option><option value="weekly-count">Cantidad semanal</option></select></label>{frequency === 'weekly-count' && <label>Veces por semana<input type="number" min="1" max="7" value={weeklyTarget} onChange={event => setWeeklyTarget(Number(event.target.value))} /></label>}<footer>{existing && <><button type="button" className="ghost" onClick={async () => { await db.habits.update(existing.id, { archived: true }); onClose(); }}><Archive /> Archivar</button><button type="button" className="danger-button" onClick={() => void remove()}><Trash2 /> Eliminar</button></>}<span className="footer-spacer" /><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="primary">Guardar</button></footer></form></Modal>;
+}
 
 function TaskDialog({ areas, projects, onClose }: { areas: Area[]; projects: Project[]; onClose: () => void }) {
   const [title, setTitle] = useState(''); const [areaId, setAreaId] = useState(''); const [projectId, setProjectId] = useState(''); const [dueDate, setDueDate] = useState('');

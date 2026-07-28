@@ -237,6 +237,13 @@ textarea { min-height: 130px; resize: vertical; }
   :root, :root[data-theme='dark'] { --bg: #fff; --surface: #fff; --surface-2: #f4f4f4; --text: #111; --muted: #555; --border: #ccc; }
 }
 
+.managed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+}
+
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(115px, 1fr)); overflow-x: auto; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
 .day-column { min-height: 480px; border-right: 1px solid var(--border); padding: 12px; }
 .day-column:last-child { border: 0; }

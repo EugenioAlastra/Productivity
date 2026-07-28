@@ -25,6 +25,11 @@ class ProductivityDatabase extends Dexie {
       calendarEvents: 'id, startsAt, endsAt, googleEventId, updatedAt',
       focusSessions: 'id, taskId, completedAt'
     });
+    this.version(2).stores({
+      projects: 'id, areaId, endDate, completed, archived'
+    }).upgrade(transaction => transaction.table('projects').toCollection().modify(project => {
+      if (project.archived === undefined) project.archived = false;
+    }));
   }
 }
 
