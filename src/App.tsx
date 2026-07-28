@@ -1,0 +1,367 @@
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  BarChart3, CalendarDays, Check, ChevronLeft, ChevronRight, CirclePlus, Download,
+  FileText, Flame, Inbox, Languages, Link2, ListTodo, Moon, Palette, RefreshCw, Settings,
+  Share2, Sun, Target, Unplug, Upload, Volume2
+} from 'lucide-react';
+import { createId, db } from './db';
+import type { Area, CalendarEvent, CalendarViewMode, Habit, Profile, Project, Task, Theme } from './domain';
+import {
+  areaProgress, areaStatus, expectedQuarterProgress, isHabitScheduled, localDate,
+  objectiveProgress, quarterFor, taskCompletionRate
+} from './domain';
+import { connectGoogle, createGoogleEvent, deleteGoogleEvent, disconnectGoogle, googleConnected, syncGoogleCalendar, updateGoogleEvent } from './googleCalendar';
+import { eventFromSpeech, extractFileText, parseScheduleText, type EventDraft } from './localImport';
+
+type Tab = 'today' | 'calendar' | 'goals' | 'habits' | 'progress' | 'settings';
+const PROFILE_ID = 'local-user';
+const SETUP_VERSION = 2;
+const colors = ['#c7a75a', '#5b9cf6', '#52b788', '#d66d75', '#a78bfa', '#f59e0b'];
+
+const defaultProfile: Profile = {
+  id: PROFILE_ID, nickname: '', onboardingDone: false, setupVersion: 0,
+  theme: 'dark', accent: '#c7a75a', language: navigator.language.startsWith('en') ? 'en' : 'es',
+  notificationsEnabled: true
+};
+
+export function App() {
+  const profile = useLiveQuery(() => db.profiles.get(PROFILE_ID));
+  useEffect(() => { if (profile === undefined) void db.profiles.put(defaultProfile); }, [profile]);
+  if (!profile) return <main className="loading">Preparando Productivity…</main>;
+  if (!profile.onboardingDone || profile.setupVersion < SETUP_VERSION) return <QuarterSetup profile={profile} />;
+  return <Workspace profile={profile} />;
+}
+
+interface DraftArea {
+  id: string;
+  name: string;
+  desiredState: string;
+  objectives: { id: string; name: string; endDate: string; measurableResult: string; criteria: string; reason: string }[];
+  habits: { id: string; name: string; objectiveId: string; frequency: Habit['frequency']; weekdays: number[]; weeklyTarget: number }[];
+}
+
+function blankArea(): DraftArea {
+  return { id: createId(), name: '', desiredState: '', objectives: [{ id: createId(), name: '', endDate: '', measurableResult: '', criteria: '', reason: '' }], habits: [] };
+}
+
+function QuarterSetup({ profile }: { profile: Profile }) {
+  const quarter = quarterFor();
+  const [step, setStep] = useState(0);
+  const [nickname, setNickname] = useState(profile.nickname);
+  const [areas, setAreas] = useState<DraftArea[]>([blankArea()]);
+  const [events, setEvents] = useState<Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'>[]>([]);
+  const [tasks, setTasks] = useState<{ title: string; areaId: string; projectId: string; dueDate: string }[]>([]);
+  const [activeArea, setActiveArea] = useState(0);
+  const area = areas[activeArea];
+  const daysLeft = Math.max(0, Math.ceil((new Date(`${quarter.endsAt}T23:59:59`).getTime() - Date.now()) / 86400000));
+
+  const updateArea = (patch: Partial<DraftArea>) => setAreas(current => current.map((item, index) => index === activeArea ? { ...item, ...patch } : item));
+  const valid = step === 0 ? Boolean(nickname.trim()) : step === 1 ? areas.every(item => item.name.trim()) :
+    step === 2 ? areas.every(item => item.desiredState.trim() && item.objectives.length && item.objectives.every(goal => goal.name.trim() && goal.endDate && goal.measurableResult.trim() && goal.criteria.trim())) : true;
+
+  const finish = async () => {
+    const now = new Date().toISOString();
+    await db.transaction('rw', [db.profiles, db.quarters, db.areas, db.projects, db.habits, db.tasks, db.calendarEvents, db.habitLogs], async () => {
+      await Promise.all([db.areas.clear(), db.projects.clear(), db.habits.clear(), db.tasks.clear(), db.calendarEvents.clear(), db.habitLogs.clear()]);
+      await db.quarters.put({ ...quarter, reviewCompleted: false, createdAt: now });
+      await db.areas.bulkPut(areas.map((item, index) => ({ id: item.id, quarterId: quarter.id, name: item.name.trim(), desiredState: item.desiredState.trim(), color: colors[index % colors.length], archived: false, createdAt: now })));
+      await db.projects.bulkPut(areas.flatMap(item => item.objectives.map(goal => ({ id: goal.id, areaId: item.id, name: goal.name.trim(), reason: goal.reason.trim() || undefined, measurableResult: goal.measurableResult.trim(), completionCriteria: goal.criteria.trim(), endDate: goal.endDate, completed: false, createdAt: now }))));
+      await db.habits.bulkPut(areas.flatMap(item => item.habits.filter(habit => habit.name.trim()).map(habit => ({ id: habit.id, name: habit.name.trim(), areaId: item.id, projectId: habit.objectiveId || undefined, frequency: habit.frequency, daysOfWeek: habit.weekdays, weeklyTarget: habit.weeklyTarget, archived: false, createdAt: now }))));
+      await db.tasks.bulkPut(tasks.filter(task => task.title.trim()).map(task => ({ id: createId(), ...task, projectId: task.projectId || undefined, areaId: task.areaId || undefined, dueDate: task.dueDate || undefined, completed: false, createdAt: now })));
+      await db.calendarEvents.bulkPut(events.map(event => ({ ...event, id: createId(), createdAt: now, updatedAt: now })));
+      await db.profiles.put({ ...profile, nickname: nickname.trim(), onboardingDone: true, setupVersion: SETUP_VERSION });
+    });
+  };
+
+  return <main className="setup-shell">
+    <header><div className="brand-small">P</div><div><span className="card-kicker">CONFIGURACIÓN TRIMESTRAL</span><strong>{step + 1} de 6</strong></div></header>
+    <div className="progress-track"><span style={{ width: `${(step + 1) / 6 * 100}%` }} /></div>
+    {step === 0 && <SetupSection eyebrow="BIENVENIDO" title="¿Cómo querés que te llamemos?" copy={`Este plan irá hasta el ${formatDate(quarter.endsAt)}. Quedan ${daysLeft} días.`}><label>Nombre o apodo<input autoFocus value={nickname} onChange={event => setNickname(event.target.value)} placeholder="Tu nombre" /></label></SetupSection>}
+    {step === 1 && <SetupSection eyebrow="ÁREAS DE TU VIDA" title="¿En qué áreas querés avanzar?" copy="Escribilas con tus propias palabras. Podrás añadir, editar o archivar áreas después."><div className="setup-list">{areas.map((item, index) => <div className="inline-field" key={item.id}><input value={item.name} onChange={event => setAreas(current => current.map((candidate, candidateIndex) => candidateIndex === index ? { ...candidate, name: event.target.value } : candidate))} placeholder="Ej.: Salud, Finanzas, Relaciones…" />{areas.length > 1 && <button className="ghost" onClick={() => setAreas(current => current.filter((_, candidateIndex) => candidateIndex !== index))}>Quitar</button>}</div>)}</div><button className="ghost fit" onClick={() => setAreas(current => [...current, blankArea()])}><CirclePlus /> Añadir área</button></SetupSection>}
+    {step === 2 && <SetupSection eyebrow="DIRECCIÓN" title={`Definí ${area.name || 'esta área'}`} copy="Describí cómo querés estar al finalizar el trimestre y convertí esa dirección en objetivos medibles."><AreaTabs areas={areas} active={activeArea} onChange={setActiveArea} /><label>¿Cómo querés estar al finalizar el trimestre?<textarea value={area.desiredState} onChange={event => updateArea({ desiredState: event.target.value })} placeholder="Una descripción concreta del estado que querés alcanzar" /></label>{area.objectives.map((goal, index) => <article className="setup-card" key={goal.id}><div className="panel-heading"><strong>Objetivo {index + 1}</strong>{area.objectives.length > 1 && <button className="text-button" onClick={() => updateArea({ objectives: area.objectives.filter(item => item.id !== goal.id) })}>Eliminar</button>}</div><div className="form-grid"><label>Nombre<input value={goal.name} onChange={event => updateArea({ objectives: area.objectives.map(item => item.id === goal.id ? { ...item, name: event.target.value } : item) })} /></label><label>Fecha límite<input type="date" min={localDate(new Date())} max={quarter.endsAt} value={goal.endDate} onChange={event => updateArea({ objectives: area.objectives.map(item => item.id === goal.id ? { ...item, endDate: event.target.value } : item) })} /></label><label>Resultado medible<input value={goal.measurableResult} onChange={event => updateArea({ objectives: area.objectives.map(item => item.id === goal.id ? { ...item, measurableResult: event.target.value } : item) })} placeholder="Ej.: aprobar 3 exámenes" /></label><label>Criterio de cumplimiento<input value={goal.criteria} onChange={event => updateArea({ objectives: area.objectives.map(item => item.id === goal.id ? { ...item, criteria: event.target.value } : item) })} placeholder="¿Cuándo se considera cumplido?" /></label><label className="full">Motivo opcional<input value={goal.reason} onChange={event => updateArea({ objectives: area.objectives.map(item => item.id === goal.id ? { ...item, reason: event.target.value } : item) })} /></label></div></article>)}<button className="ghost fit" onClick={() => updateArea({ objectives: [...area.objectives, { id: createId(), name: '', endDate: '', measurableResult: '', criteria: '', reason: '' }] })}><CirclePlus /> Añadir objetivo</button></SetupSection>}
+    {step === 3 && <SetupSection eyebrow="CONSTANCIA" title="¿Qué acciones vas a sostener?" copy="Productivity te enseña la estructura; vos elegís los hábitos. Podés dejar cualquier área sin hábitos."><AreaTabs areas={areas} active={activeArea} onChange={setActiveArea} />{area.habits.map(habit => <article className="setup-card" key={habit.id}><div className="form-grid"><label>Hábito<input value={habit.name} onChange={event => updateArea({ habits: area.habits.map(item => item.id === habit.id ? { ...item, name: event.target.value } : item) })} placeholder="Acción observable y repetible" /></label><label>Objetivo relacionado<select value={habit.objectiveId} onChange={event => updateArea({ habits: area.habits.map(item => item.id === habit.id ? { ...item, objectiveId: event.target.value } : item) })}><option value="">Ninguno</option>{area.objectives.map(goal => <option key={goal.id} value={goal.id}>{goal.name}</option>)}</select></label><label>Frecuencia<select value={habit.frequency} onChange={event => updateArea({ habits: area.habits.map(item => item.id === habit.id ? { ...item, frequency: event.target.value as Habit['frequency'] } : item) })}><option value="daily">Todos los días</option><option value="weekdays">Días determinados</option><option value="weekly-count">Cantidad semanal</option></select></label>{habit.frequency === 'weekly-count' && <label>Veces por semana<input type="number" min="1" max="7" value={habit.weeklyTarget} onChange={event => updateArea({ habits: area.habits.map(item => item.id === habit.id ? { ...item, weeklyTarget: Number(event.target.value) } : item) })} /></label>}</div><button className="text-button" onClick={() => updateArea({ habits: area.habits.filter(item => item.id !== habit.id) })}>Eliminar hábito</button></article>)}<div className="setup-summary"><strong>Un buen hábito es concreto</strong><span>“Estudiar 30 minutos” funciona mejor que “ser más disciplinado”.</span></div><button className="ghost fit" onClick={() => updateArea({ habits: [...area.habits, { id: createId(), name: '', objectiveId: '', frequency: 'daily', weekdays: [1, 2, 3, 4, 5], weeklyTarget: 3 }] })}><CirclePlus /> Añadir hábito</button></SetupSection>}
+    {step === 4 && <SetupSection eyebrow="TU SEMANA" title="Ingresá tu organización semanal" copy="Creá eventos manualmente, importá un documento o dictá un evento. Siempre podrás revisar todo antes de guardar."><SetupImportControls quarter={quarter} onEvents={newEvents => setEvents(current => [...current, ...newEvents])} onBlank={() => setEvents(current => [...current, newDraftEvent()])} />{events.map((event, index) => <EventFields key={index} event={event} onChange={patch => setEvents(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item))} onRemove={() => setEvents(current => current.filter((_, itemIndex) => itemIndex !== index))} />)}{!events.length && <Empty title="Podés continuar y organizar tu semana más adelante." />}</SetupSection>}
+    {step === 5 && <SetupSection eyebrow="PRÓXIMAS ACCIONES" title="¿Qué tareas tenés por delante?" copy="Este paso es opcional. Las tareas no aparecerán ni se enviarán al calendario.">{tasks.map((task, index) => <article className="setup-card" key={index}><div className="form-grid"><label>Título<input value={task.title} onChange={event => setTasks(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} /></label><label>Área<select value={task.areaId} onChange={event => setTasks(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, areaId: event.target.value, projectId: '' } : item))}><option value="">Sin área</option>{areas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Fecha límite opcional<input type="date" value={task.dueDate} onChange={event => setTasks(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, dueDate: event.target.value } : item))} /></label></div><button className="text-button" onClick={() => setTasks(current => current.filter((_, itemIndex) => itemIndex !== index))}>Eliminar</button></article>)}<button className="ghost fit" onClick={() => setTasks(current => [...current, { title: '', areaId: '', projectId: '', dueDate: '' }])}><CirclePlus /> Añadir tarea</button></SetupSection>}
+    <footer><button className="ghost" disabled={step === 0} onClick={() => setStep(current => current - 1)}>Atrás</button><button className="primary" disabled={!valid} onClick={() => step < 5 ? setStep(current => current + 1) : void finish()}>{step < 5 ? <>Continuar <ChevronRight /></> : 'Entrar a Productivity'}</button></footer>
+  </main>;
+}
+
+function SetupImportControls({ quarter, onEvents, onBlank }: { quarter: { endsAt: string }; onEvents: (events: EventDraft[]) => void; onBlank: () => void }) {
+  const [message, setMessage] = useState('');
+  const importFile = async (file?: File) => {
+    if (!file) return;
+    setMessage('Interpretando archivo…');
+    try {
+      const text = await extractFileText(file);
+      const events = parseScheduleText(text, { startsOn: localDate(new Date()), endsOn: quarter.endsAt, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (events.length) { onEvents(events); setMessage(`${events.length} eventos detectados. Revisalos abajo.`); }
+      else setMessage('No encontramos horarios completos. Creá un evento y completá los campos faltantes.');
+    } catch (reason) { setMessage(reason instanceof Error ? reason.message : 'No pudimos interpretar el archivo.'); }
+  };
+  const dictate = () => {
+    const SpeechRecognition = (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition;
+    if (!SpeechRecognition) { setMessage('El navegador no ofrece reconocimiento de voz. Probá Chrome o Edge.'); return; }
+    const recognition = new SpeechRecognition(); recognition.lang = 'es-AR'; recognition.interimResults = false; recognition.continuous = false;
+    recognition.onresult = event => {
+      const transcript = event.results[0][0].transcript;
+      const draft = eventFromSpeech(transcript);
+      if (draft) { onEvents([draft]); setMessage(`Interpretamos: “${transcript}”. Revisalo abajo.`); }
+      else setMessage(`Escuchamos “${transcript}”, pero falta una hora reconocible.`);
+    };
+    recognition.onerror = () => setMessage('No pudimos reconocer el audio.');
+    recognition.start(); setMessage('Escuchando…');
+  };
+  return <><div className="setup-actions"><button className="primary" onClick={onBlank}><CalendarDays /> Crear evento</button><label className="ghost file-button"><Upload /> Importar documento<input type="file" accept=".pdf,image/*,.txt,.csv" onChange={event => void importFile(event.target.files?.[0])} /></label><button className="ghost" onClick={dictate}><Volume2 /> Dictar evento</button></div>{message && <p role="status">{message}</p>}</>;
+}
+
+function Workspace({ profile }: { profile: Profile }) {
+  const [tab, setTab] = useState<Tab>('today');
+  const [taskDialog, setTaskDialog] = useState(false);
+  const [eventDialog, setEventDialog] = useState<CalendarEvent | 'new'>();
+  const [importDialog, setImportDialog] = useState(false);
+  const [voiceDialog, setVoiceDialog] = useState(false);
+  const areas = useLiveQuery(() => db.areas.filter(area => !area.archived).toArray(), []) ?? [];
+  const projects = useLiveQuery(() => db.projects.toArray(), []) ?? [];
+  const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
+  const habits = useLiveQuery(() => db.habits.filter(habit => !habit.archived).toArray(), []) ?? [];
+  const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+  const events = useLiveQuery(() => db.calendarEvents.toArray(), []) ?? [];
+  const quarter = useLiveQuery(() => db.quarters.toCollection().first(), []) ?? quarterFor();
+  const [syncMessage, setSyncMessage] = useState('');
+
+  useEffect(() => {
+    const resolved = profile.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : profile.theme;
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.setProperty('--accent', profile.accent);
+  }, [profile.theme, profile.accent]);
+  useEffect(() => {
+    if (!profile.googleEmail || !googleConnected()) return;
+    const sync = () => void syncGoogleCalendar().then(count => setSyncMessage(`Sincronización automática: ${count} cambios.`)).catch(() => undefined);
+    sync();
+    const interval = window.setInterval(sync, 5 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') sync(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(interval); document.removeEventListener('visibilitychange', onVisible); };
+  }, [profile.googleEmail]);
+
+  const common = { areas, projects, tasks, habits, logs, quarter };
+  return <div className="app-shell"><aside className="sidebar"><div className="brand-row"><div className="brand-small">P</div><strong>Productivity</strong></div><nav><Nav tab="today" current={tab} set={setTab} icon={<ListTodo />} label="Today" /><Nav tab="calendar" current={tab} set={setTab} icon={<CalendarDays />} label="Calendar" /><Nav tab="goals" current={tab} set={setTab} icon={<Target />} label="Goals" /><Nav tab="habits" current={tab} set={setTab} icon={<Flame />} label="Habits" /><Nav tab="progress" current={tab} set={setTab} icon={<BarChart3 />} label="Progress" /></nav><Nav tab="settings" current={tab} set={setTab} icon={<Settings />} label="Settings" /></aside><main className="workspace">
+    {tab === 'today' && <Today profile={profile} {...common} events={events} onTask={() => setTaskDialog(true)} onEvent={() => setEventDialog('new')} onImport={() => setImportDialog(true)} onVoice={() => setVoiceDialog(true)} />}
+    {tab === 'calendar' && <CalendarPage events={events} onEvent={() => setEventDialog('new')} onEdit={setEventDialog} onSync={async () => { try { const count = await syncGoogleCalendar(); setSyncMessage(`Sincronización completa: ${count} cambios.`); } catch (reason) { setSyncMessage(reason instanceof Error ? reason.message : 'No pudimos sincronizar.'); } }} syncMessage={syncMessage} />}
+    {tab === 'goals' && <GoalsPage {...common} />}
+    {tab === 'habits' && <HabitsPage {...common} />}
+    {tab === 'progress' && <ProgressPage {...common} />}
+    {tab === 'settings' && <SettingsPage profile={profile} currentTab={tab} onGoogleMessage={setSyncMessage} />}
+  </main><nav className="bottom-nav">{(['today', 'calendar', 'goals', 'habits', 'progress'] as Tab[]).map(item => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item === 'today' ? <ListTodo /> : item === 'calendar' ? <CalendarDays /> : item === 'goals' ? <Target /> : item === 'habits' ? <Flame /> : <BarChart3 />}</button>)}</nav>
+    {taskDialog && <TaskDialog areas={areas} projects={projects} onClose={() => setTaskDialog(false)} />}
+    {eventDialog && <EventDialog existing={eventDialog === 'new' ? undefined : eventDialog} onClose={() => setEventDialog(undefined)} />}
+    {importDialog && <ImportDialog quarter={quarter} onClose={() => setImportDialog(false)} />}
+    {voiceDialog && <VoiceDialog onClose={() => setVoiceDialog(false)} />}
+  </div>;
+}
+
+function Today({ profile, tasks, habits, logs, events, areas, projects, onTask, onEvent, onImport, onVoice }: { profile: Profile; tasks: Task[]; habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; events: CalendarEvent[]; areas: Area[]; projects: Project[]; quarter: { startsAt: string; endsAt: string }; onTask: () => void; onEvent: () => void; onImport: () => void; onVoice: () => void }) {
+  const today = localDate(new Date());
+  const todayTasks = tasks.filter(task => !task.completed && (!task.dueDate || task.dueDate === today)).sort(dateSort);
+  const todayEvents = events.filter(event => event.startsAt.slice(0, 10) === today).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const scheduled = habits.filter(habit => isHabitScheduled(habit, new Date()));
+  return <><header className="page-header"><div><p className="eyebrow">{new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p><h1>Buen día, {profile.nickname}.</h1></div><button className="icon-button" onClick={onTask}><CirclePlus /></button></header><section className="next-card today-window-card"><span className="card-kicker">PRÓXIMAS 3 HORAS</span><TodayCalendarWindow events={todayEvents} /></section><div className="quick-actions"><button onClick={onTask}><CirclePlus />Tarea</button><button onClick={onEvent}><CalendarDays />Evento</button><button onClick={onImport}><Upload />Importar</button><button onClick={onVoice}><Volume2 />Dictar</button><button><Flame />Concentración</button></div><div className="dashboard-grid"><section className="panel"><div className="panel-heading"><div><span className="card-kicker">EJECUCIÓN</span><h3>Tareas del día</h3></div><button className="text-button" onClick={onTask}>Agregar</button></div>{todayTasks.length ? todayTasks.map(task => <TaskRow key={task.id} task={task} />) : <Empty title="No hay tareas pendientes para hoy." />}</section><section className="panel"><div className="panel-heading"><div><span className="card-kicker">CONSTANCIA</span><h3>Hábitos</h3></div><span>{scheduled.filter(habit => logs.some(log => log.habitId === habit.id && log.date === today && log.completed)).length}/{scheduled.length}</span></div>{scheduled.map(habit => <HabitButton key={habit.id} habit={habit} area={areas.find(area => area.id === habit.areaId)} project={projects.find(project => project.id === habit.projectId)} date={today} done={logs.some(log => log.habitId === habit.id && log.date === today && log.completed)} />)}</section></div></>;
+}
+
+function TodayCalendarWindow({ events }: { events: CalendarEvent[] }) {
+  const start = new Date();
+  const end = new Date(start.getTime() + 3 * 3600000);
+  const visible = events.filter(event => new Date(event.endsAt) > start && new Date(event.startsAt) < end && !event.allDay);
+  return <div className="today-time-window"><div className="today-time-axis">{Array.from({ length: 4 }, (_, index) => { const date = new Date(start.getTime() + index * 3600000); return <span key={index} style={{ top: `${index / 3 * 100}%` }}>{time(date.toISOString())}</span>; })}</div><div className="today-time-track">{Array.from({ length: 4 }, (_, index) => <i key={index} style={{ top: `${index / 3 * 100}%` }} />)}{visible.map(event => { const eventStart = Math.max(start.getTime(), new Date(event.startsAt).getTime()); const eventEnd = Math.min(end.getTime(), new Date(event.endsAt).getTime()); const top = (eventStart - start.getTime()) / (end.getTime() - start.getTime()) * 100; const height = Math.max(18, (eventEnd - eventStart) / (end.getTime() - start.getTime()) * 100); return <article key={event.id} style={{ top: `${top}%`, height: `${height}%`, borderColor: event.color }}><strong>{event.title}</strong><small>{time(event.startsAt)}–{time(event.endsAt)}</small></article>; })}{!visible.length && <p>No hay eventos durante las próximas tres horas.</p>}</div></div>;
+}
+
+function CalendarPage({ events, onEvent, onEdit, onSync, syncMessage }: { events: CalendarEvent[]; onEvent: () => void; onEdit: (event: CalendarEvent) => void; onSync: () => Promise<void>; syncMessage: string }) {
+  const [mode, setMode] = useState<CalendarViewMode>('week');
+  const [anchor, setAnchor] = useState(new Date());
+  const move = (direction: number) => setAnchor(current => { const date = new Date(current); if (mode === 'year') date.setFullYear(date.getFullYear() + direction); else if (mode === 'month') date.setMonth(date.getMonth() + direction); else date.setDate(date.getDate() + direction * (mode === 'day' ? 1 : mode === 'four-days' ? 4 : mode === 'week' ? 7 : 30)); return date; });
+  return <><header className="calendar-toolbar"><div><p className="eyebrow">TIEMPO</p><h1>Calendario</h1>{syncMessage && <small>{syncMessage}</small>}</div><div className="toolbar-actions"><button className="ghost" onClick={() => setAnchor(new Date())}>Hoy</button><button className="icon-button" onClick={() => move(-1)}><ChevronLeft /></button><button className="icon-button" onClick={() => move(1)}><ChevronRight /></button><strong>{calendarTitle(anchor, mode)}</strong><select value={mode} onChange={event => setMode(event.target.value as CalendarViewMode)}><option value="day">Día</option><option value="four-days">4 días</option><option value="week">Semana</option><option value="month">Mes</option><option value="year">Año</option><option value="agenda">Agenda</option></select><button className="ghost" onClick={() => void onSync()}><RefreshCw /> Sincronizar</button><button className="primary" onClick={onEvent}><CirclePlus /> Nuevo evento</button></div></header><CalendarBody mode={mode} anchor={anchor} events={events} onEdit={onEdit} /></>;
+}
+
+function CalendarBody({ mode, anchor, events, onEdit }: { mode: CalendarViewMode; anchor: Date; events: CalendarEvent[]; onEdit: (event: CalendarEvent) => void }) {
+  if (mode === 'agenda') return <div className="agenda-list">{events.filter(event => new Date(event.endsAt) >= new Date()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map(event => <article key={event.id} onClick={() => onEdit(event)}><time>{formatDateTime(event.startsAt)}</time><i style={{ background: event.color }} /><div><strong>{event.title}</strong><small>{event.location}</small></div></article>)}</div>;
+  if (mode === 'year') return <div className="year-grid">{Array.from({ length: 12 }, (_, month) => <MiniMonth key={month} year={anchor.getFullYear()} month={month} events={events} />)}</div>;
+  if (mode === 'month') return <MonthGrid anchor={anchor} events={events} onEdit={onEdit} />;
+  const count = mode === 'day' ? 1 : mode === 'four-days' ? 4 : 7;
+  const start = new Date(anchor);
+  if (mode === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const days = Array.from({ length: count }, (_, index) => { const date = new Date(start); date.setDate(start.getDate() + index); return date; });
+  return <div className="time-calendar"><div className="time-head"><span /><div className="time-days" style={{ gridTemplateColumns: `repeat(${count},1fr)` }}>{days.map(day => <strong key={day.toISOString()}>{new Intl.DateTimeFormat('es', { weekday: 'short', day: 'numeric' }).format(day)}</strong>)}</div></div><div className="time-scroll"><div className="hour-axis">{Array.from({ length: 24 }, (_, hour) => <span key={hour}>{String(hour).padStart(2, '0')}:00</span>)}</div><div className="time-grid" style={{ gridTemplateColumns: `repeat(${count},1fr)` }}>{days.map(day => <div className="time-day" key={day.toISOString()}>{Array.from({ length: 24 }, (_, hour) => <i key={hour} />)}{events.filter(event => event.startsAt.slice(0, 10) === localDate(day) && !event.allDay).map(event => { const startDate = new Date(event.startsAt); const endDate = new Date(event.endsAt); const top = (startDate.getHours() * 60 + startDate.getMinutes()) / 1440 * 1440; const height = Math.max(28, (endDate.getTime() - startDate.getTime()) / 60000); return <article className="timed-event" key={event.id} onClick={() => onEdit(event)} style={{ top, height, background: event.color }}><strong>{event.title}</strong><small>{time(event.startsAt)}–{time(event.endsAt)}</small></article>; })}</div>)}</div></div></div>;
+}
+
+function GoalsPage({ areas, projects, tasks, quarter }: { areas: Area[]; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string } }) {
+  const [selected, setSelected] = useState<string>();
+  const expected = expectedQuarterProgress(quarter.startsAt, quarter.endsAt);
+  const area = areas.find(item => item.id === selected);
+  if (area) return <AreaRoadmap area={area} projects={projects.filter(project => project.areaId === area.id)} tasks={tasks} quarter={quarter} onBack={() => setSelected(undefined)} />;
+  return <><header className="page-header"><div><p className="eyebrow">DIRECCIÓN</p><h1>Áreas y objetivos</h1><p>Tu progreso durante este trimestre.</p></div><button className="primary"><CirclePlus /> Añadir área</button></header><div className="cards-grid">{areas.map(item => { const progress = areaProgress(item.id, projects, tasks); const status = areaStatus(item.id, projects, tasks, expected); return <button className="area-card" key={item.id} onClick={() => setSelected(item.id)}><h2>{item.name}</h2><div className="metric-line"><span>{progress}%</span><div><i style={{ width: `${progress}%`, background: item.color }} /></div></div><strong className={status}>Estado: {status === 'on-track' ? 'En orden' : 'En riesgo'}</strong></button>; })}</div></>;
+}
+
+function AreaRoadmap({ area, projects, tasks, quarter, onBack }: { area: Area; projects: Project[]; tasks: Task[]; quarter: { startsAt: string; endsAt: string }; onBack: () => void }) {
+  const sorted = [...projects].sort((a, b) => a.endDate.localeCompare(b.endDate));
+  return <><button className="ghost fit" onClick={onBack}><ChevronLeft /> Todas las áreas</button><header className="area-hero"><p className="eyebrow">{area.name}</p><h1>{area.desiredState}</h1><span>{daysUntil(quarter.endsAt)} días restantes</span></header><section className="roadmap"><div className="today-marker">HOY</div>{sorted.map(project => { const related = tasks.filter(task => task.projectId === project.id).sort(dateSort); const progress = objectiveProgress(project, tasks); return <article className={project.completed ? 'roadmap-item done' : 'roadmap-item'} key={project.id}><div className="roadmap-dot" /><div className="roadmap-card"><div className="panel-heading"><div><time>{formatDate(project.endDate)}</time><h2>{project.name}</h2></div><strong>{progress}%</strong></div><p>{project.measurableResult}</p><small>Cumplido cuando: {project.completionCriteria}</small><div className="metric-line"><span /><div><i style={{ width: `${progress}%` }} /></div></div>{related.map(task => <TaskRow key={task.id} task={task} />)}{!related.length && <small>Sin tareas vinculadas todavía.</small>}</div></article>; })}</section></>;
+}
+
+function HabitsPage({ areas, projects, habits, logs, quarter }: { areas: Area[]; projects: Project[]; habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; quarter: { startsAt: string; endsAt: string } }) {
+  const [filter, setFilter] = useState('all');
+  const [date, setDate] = useState(localDate(new Date()));
+  const visible = habits.filter(habit => filter === 'all' || habit.areaId === filter);
+  const start = filter === 'all' ? quarter.startsAt : areas.find(area => area.id === filter)?.createdAt.slice(0, 10) ?? quarter.startsAt;
+  return <><header className="page-header"><div><p className="eyebrow">CONSTANCIA</p><h1>Hábitos</h1><p>Marcá acciones concretas y observá tu consistencia.</p></div><div className="toolbar-actions"><input type="date" max={localDate(new Date())} min={start} value={date} onChange={event => setDate(event.target.value)} /><button className="primary"><CirclePlus /> Añadir hábito</button></div></header><div className="filter-row"><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>Todas las áreas</button>{areas.map(area => <button className={filter === area.id ? 'active' : ''} key={area.id} onClick={() => setFilter(area.id)}>{area.name}</button>)}</div>{areas.filter(area => filter === 'all' || filter === area.id).map(area => <section className="habit-area" key={area.id}><h2>{area.name}</h2><div className="habit-buttons">{visible.filter(habit => habit.areaId === area.id && isHabitScheduled(habit, new Date(`${date}T12:00:00`))).map(habit => <HabitButton key={habit.id} habit={habit} area={area} project={projects.find(project => project.id === habit.projectId)} date={date} done={logs.some(log => log.habitId === habit.id && log.date === date && log.completed)} />)}</div></section>)}<HabitChart habits={visible} logs={logs} startsAt={start} /></>;
+}
+
+function HabitChart({ habits, logs, startsAt }: { habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; startsAt: string }) {
+  const points: { date: string; value: number }[] = [];
+  const cursor = new Date(`${startsAt}T12:00:00`);
+  const today = new Date();
+  while (cursor <= today) {
+    const key = localDate(cursor);
+    const scheduled = habits.filter(habit => isHabitScheduled(habit, cursor));
+    const done = scheduled.filter(habit => logs.some(log => log.habitId === habit.id && log.date === key && log.completed)).length;
+    points.push({ date: key, value: scheduled.length ? Math.round(done / scheduled.length * 100) : 0 });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  const width = Math.max(700, points.length * 22); const height = 310; const plotBottom = height - 62;
+  const x = (index: number) => index / Math.max(1, points.length - 1) * (width - 70) + 45;
+  const y = (value: number) => plotBottom - value / 100 * (height - 100);
+  const line = points.map((point, index) => `${x(index)},${y(point.value)}`).join(' ');
+  const labelEvery = Math.max(1, Math.ceil(points.length / 14));
+  return <section className="chart-panel"><div className="panel-heading"><div><span className="card-kicker">HISTORIAL</span><h2>Cumplimiento de hábitos</h2></div></div><div className="chart-scroll"><svg viewBox={`0 0 ${width} ${height}`} style={{ minWidth: width }} role="img" aria-label="Porcentaje diario de hábitos completados">{[0, 25, 50, 75, 100].map(value => <g key={value}><line x1="45" x2={width - 20} y1={y(value)} y2={y(value)} className="chart-grid" /><text x="4" y={y(value) + 4}>{value}%</text></g>)}<polyline points={line} className="chart-line" />{points.map((point, index) => <g key={point.date}><circle cx={x(index)} cy={y(point.value)} r="4"><title>{formatDate(point.date)}: {point.value}%</title></circle>{(index % labelEvery === 0 || index === points.length - 1) && <text className="chart-date" x={x(index)} y={height - 38} transform={`rotate(-38 ${x(index)} ${height - 38})`}>{new Intl.DateTimeFormat('es', { day: '2-digit', month: '2-digit' }).format(new Date(`${point.date}T12:00:00`))}</text>}</g>)}</svg></div></section>;
+}
+
+function ProgressPage({ areas, projects, tasks, habits, logs, quarter }: { areas: Area[]; projects: Project[]; tasks: Task[]; habits: Habit[]; logs: { habitId: string; date: string; completed: boolean }[]; quarter: { startsAt: string; endsAt: string } }) {
+  const [selected, setSelected] = useState<string>();
+  const expected = expectedQuarterProgress(quarter.startsAt, quarter.endsAt);
+  const area = areas.find(item => item.id === selected);
+  if (area) {
+    const areaProjects = projects.filter(project => project.areaId === area.id);
+    const areaTasks = tasks.filter(task => task.areaId === area.id);
+    const areaHabits = habits.filter(habit => habit.areaId === area.id);
+    const progress = areaProgress(area.id, projects, tasks);
+    return <><button className="ghost fit" onClick={() => setSelected(undefined)}><ChevronLeft /> Resumen</button><PageTitle eyebrow={area.name.toUpperCase()} title="Estadísticas del área" subtitle="Evidencia registrada durante el trimestre." /><div className="metric-grid"><Metric value={`${progress}%`} label="Progreso actual" /><Metric value={`${expected}%`} label="Progreso esperado" /><Metric value={String(daysUntil(quarter.endsAt))} label="Días restantes" /><Metric value={`${areaProjects.filter(item => item.completed).length}/${areaProjects.length}`} label="Objetivos cumplidos" /><Metric value={`${taskCompletionRate(areaTasks)}%`} label="Tareas completadas" /><Metric value={`${habitRate(areaHabits, logs)}%`} label="Hábitos cumplidos" /></div><section className="stats-grid"><StatsCard title="Objetivos" rows={[['Totales', areaProjects.length], ['Completados', areaProjects.filter(item => item.completed).length], ['Vencidos', areaProjects.filter(item => !item.completed && item.endDate < localDate(new Date())).length], ['En curso', areaProjects.filter(item => !item.completed && item.endDate >= localDate(new Date())).length]]} /><StatsCard title="Tareas" rows={[['Totales', areaTasks.length], ['Completadas', areaTasks.filter(item => item.completed).length], ['Pendientes', areaTasks.filter(item => !item.completed).length], ['Vencidas', areaTasks.filter(item => !item.completed && Boolean(item.dueDate && item.dueDate < localDate(new Date()))).length]]} /><StatsCard title="Hábitos" rows={[['Activos', areaHabits.length], ['Registros', logs.filter(log => areaHabits.some(habit => habit.id === log.habitId) && log.completed).length], ['Cumplimiento', `${habitRate(areaHabits, logs)}%`], ['Mejor racha', `${bestHabitStreak(areaHabits, logs)} días`]]} /></section><HabitChart habits={areaHabits} logs={logs} startsAt={area.createdAt.slice(0, 10)} /></>;
+  }
+  return <><PageTitle eyebrow="EVIDENCIA" title="Progreso" subtitle="Un resumen por cada área de tu vida." /><div className="cards-grid">{areas.map(item => { const progress = areaProgress(item.id, projects, tasks); const status = areaStatus(item.id, projects, tasks, expected); const areaTasks = tasks.filter(task => task.areaId === item.id); const areaHabits = habits.filter(habit => habit.areaId === item.id); return <button className="area-card" key={item.id} onClick={() => setSelected(item.id)}><h2>{item.name}</h2><div className="metric-line"><span>{progress}%</span><div><i style={{ width: `${progress}%`, background: item.color }} /></div></div><strong className={status}>Estado: {status === 'on-track' ? 'En orden' : 'En riesgo'}</strong><small>{projects.filter(project => project.areaId === item.id && project.completed).length}/{projects.filter(project => project.areaId === item.id).length} objetivos · {taskCompletionRate(areaTasks)}% tareas · {habitRate(areaHabits, logs)}% hábitos</small></button>; })}</div></>;
+}
+
+function SettingsPage({ profile, onGoogleMessage }: { profile: Profile; currentTab: Tab; onGoogleMessage: (message: string) => void }) {
+  const [googleMessage, setGoogleMessage] = useState(profile.googleEmail ? `Cuenta vinculada: ${profile.googleEmail}` : 'Google Calendar no está conectado.');
+  const share = async () => { const data = { title: 'Productivity', text: 'Organizá tus objetivos, hábitos y calendario con Productivity.', url: location.origin }; if (navigator.share) await navigator.share(data); else await navigator.clipboard.writeText(location.origin); };
+  return <><PageTitle eyebrow="PREFERENCIAS" title="Settings" subtitle="Personalizá tu experiencia y controlá tus datos." /><div className="settings-grid"><section className="panel"><Palette /><h2>Apariencia</h2><div className="theme-controls"><ThemeButton value="light" current={profile.theme} icon={<Sun />} /><ThemeButton value="dark" current={profile.theme} icon={<Moon />} /><ThemeButton value="system" current={profile.theme} icon={<Settings />} /></div><label>Color principal<input type="color" value={profile.accent} onChange={event => void updateProfile({ accent: event.target.value })} /></label></section><section className="panel"><Languages /><h2>Idioma</h2><select value={profile.language} onChange={event => void updateProfile({ language: event.target.value as 'es' | 'en' })}><option value="es">Español</option><option value="en">English</option></select><small>La traducción completa al inglés se aplicará progresivamente.</small></section><section className="panel"><CalendarDays /><h2>Google Calendar</h2><p>{googleMessage}</p><div className="setup-actions"><button className="primary" onClick={async () => { try { const email = await connectGoogle(); await updateProfile({ googleEmail: email }); const count = await syncGoogleCalendar(); const message = `Conectado como ${email}. ${count} cambios sincronizados.`; setGoogleMessage(message); onGoogleMessage(message); } catch (reason) { setGoogleMessage(reason instanceof Error ? reason.message : 'No pudimos conectar Google.'); } }}><CalendarDays /> {googleConnected() ? 'Sincronizar nuevamente' : 'Conectar Google'}</button>{profile.googleEmail && <button className="ghost" onClick={async () => { await disconnectGoogle(); await updateProfile({ googleEmail: undefined }); setGoogleMessage('Google Calendar no está conectado.'); }}><Unplug /> Desconectar</button>}</div></section><section className="panel"><Volume2 /><h2>Notificaciones</h2><label className="toggle-line"><input type="checkbox" checked={profile.notificationsEnabled} onChange={event => void updateProfile({ notificationsEnabled: event.target.checked })} /> Activar notificaciones</label><label>Inicio del silencio<input type="time" value={profile.quietHoursStart ?? ''} onChange={event => void updateProfile({ quietHoursStart: event.target.value })} /></label><label>Fin del silencio<input type="time" value={profile.quietHoursEnd ?? ''} onChange={event => void updateProfile({ quietHoursEnd: event.target.value })} /></label></section><section className="panel"><Download /><h2>Exportar</h2><p>Generá un reporte visual o una planilla compatible con Excel.</p><div className="setup-actions"><button className="ghost" onClick={() => window.print()}><FileText /> Exportar PDF</button><button className="ghost" onClick={() => void exportWorkbook()}><Download /> Exportar Excel</button></div></section><section className="panel"><Share2 /><h2>Compartir Productivity</h2><p>Compartí solamente el enlace de la aplicación. Tus datos nunca se incluyen.</p><button className="primary fit" onClick={() => void share()}><Link2 /> Compartir enlace</button></section></div></>;
+}
+
+function ImportDialog({ quarter, onClose }: { quarter: { startsAt: string; endsAt: string }; onClose: () => void }) {
+  const [drafts, setDrafts] = useState<EventDraft[]>([]);
+  const [status, setStatus] = useState('Seleccioná un PDF, imagen, captura o archivo de texto.');
+  const [working, setWorking] = useState(false);
+  const analyze = async (file?: File) => {
+    if (!file) return;
+    setWorking(true); setStatus('Interpretando el archivo localmente…');
+    try {
+      const text = await extractFileText(file);
+      const parsed = parseScheduleText(text, { startsOn: localDate(new Date()), endsOn: quarter.endsAt, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      setDrafts(parsed);
+      setStatus(parsed.length ? `Encontramos ${parsed.length} eventos. Revisalos antes de confirmar.` : 'No encontramos horarios completos. Podés añadir un evento manualmente y completar lo que faltó.');
+    } catch (reason) { setStatus(reason instanceof Error ? reason.message : 'No pudimos interpretar el archivo.'); }
+    finally { setWorking(false); }
+  };
+  const save = async () => {
+    const now = new Date().toISOString();
+    for (const draft of drafts.filter(item => item.title.trim())) {
+      const event = { ...draft, id: createId(), createdAt: now, updatedAt: now };
+      await db.calendarEvents.add(event); await createGoogleEvent(event);
+    }
+    onClose();
+  };
+  return <Modal onClose={onClose}><div className="import-dialog"><span className="card-kicker">IMPORTACIÓN LOCAL</span><h2>Importar organización</h2><p>Productivity interpreta el archivo, marca lo detectado y nunca crea eventos sin tu confirmación.</p><input type="file" accept=".pdf,image/*,.txt,.csv" disabled={working} onChange={event => void analyze(event.target.files?.[0])} /><p role="status">{status}</p>{drafts.map((draft, index) => <EventFields key={index} event={draft} onChange={patch => setDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item))} onRemove={() => setDrafts(current => current.filter((_, itemIndex) => itemIndex !== index))} />)}<button className="ghost fit" onClick={() => setDrafts(current => [...current, newDraftEvent()])}><CirclePlus /> Añadir evento faltante</button><footer><button className="ghost" onClick={onClose}>Cancelar</button><button className="primary" disabled={!drafts.length || working} onClick={() => void save()}>Confirmar {drafts.length} eventos</button></footer></div></Modal>;
+}
+
+function VoiceDialog({ onClose }: { onClose: () => void }) {
+  const [transcript, setTranscript] = useState('');
+  const [draft, setDraft] = useState<EventDraft>();
+  const [message, setMessage] = useState('Podés dictar uno o varios datos. Para esta prueba se crea un evento por grabación.');
+  const listen = () => {
+    const SpeechRecognition = (window as SpeechWindow).SpeechRecognition ?? (window as SpeechWindow).webkitSpeechRecognition;
+    if (!SpeechRecognition) { setMessage('Este navegador no ofrece reconocimiento de voz local. Probá con Chrome o Edge.'); return; }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'es-AR'; recognition.interimResults = true; recognition.continuous = false;
+    recognition.onresult = event => {
+      const text = Array.from({ length: event.results.length }, (_, index) => event.results[index][0].transcript).join(' ');
+      setTranscript(text);
+      const interpreted = eventFromSpeech(text);
+      if (interpreted) { setDraft(interpreted); setMessage('Interpretación lista. Revisá título, fecha y hora antes de confirmar.'); }
+      else setMessage('Todavía falta una hora reconocible, por ejemplo: “mañana reunión a las 8 con Messi”.');
+    };
+    recognition.onerror = () => setMessage('No pudimos reconocer el audio. Podés intentarlo nuevamente.');
+    recognition.start();
+  };
+  const save = async () => {
+    if (!draft) return;
+    const now = new Date().toISOString(); const event = { ...draft, id: createId(), createdAt: now, updatedAt: now };
+    await db.calendarEvents.add(event); await createGoogleEvent(event); onClose();
+  };
+  return <Modal onClose={onClose}><div className="import-dialog"><span className="card-kicker">PLANIFICACIÓN POR VOZ</span><h2>Dictá un evento</h2><button className="primary fit" onClick={listen}><Volume2 /> Empezar a escuchar</button><label>Transcripción<textarea value={transcript} onChange={event => { setTranscript(event.target.value); setDraft(eventFromSpeech(event.target.value)); }} placeholder="La transcripción aparecerá mientras hablás." /></label><p role="status">{message}</p>{draft && <EventFields event={draft} onChange={patch => setDraft(current => current ? { ...current, ...patch } : current)} />}<footer><button className="ghost" onClick={onClose}>Cancelar</button><button className="primary" disabled={!draft} onClick={() => void save()}>Confirmar evento</button></footer></div></Modal>;
+}
+
+interface SpeechRecognitionResultLike { [index: number]: { transcript: string } }
+interface SpeechRecognitionEventLike { results: { length: number; [index: number]: SpeechRecognitionResultLike } }
+interface SpeechRecognitionLike {
+  lang: string; interimResults: boolean; continuous: boolean;
+  onresult: (event: SpeechRecognitionEventLike) => void; onerror: () => void; start(): void;
+}
+interface SpeechRecognitionConstructor { new(): SpeechRecognitionLike }
+interface SpeechWindow extends Window { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor }
+
+function TaskDialog({ areas, projects, onClose }: { areas: Area[]; projects: Project[]; onClose: () => void }) {
+  const [title, setTitle] = useState(''); const [areaId, setAreaId] = useState(''); const [projectId, setProjectId] = useState(''); const [dueDate, setDueDate] = useState('');
+  return <Modal onClose={onClose}><form onSubmit={async event => { event.preventDefault(); await db.tasks.add({ id: createId(), title: title.trim(), areaId: areaId || undefined, projectId: projectId || undefined, dueDate: dueDate || undefined, completed: false, createdAt: new Date().toISOString() }); onClose(); }}><h2>Nueva tarea</h2><label>Título<input required autoFocus value={title} onChange={event => setTitle(event.target.value)} /></label><label>Área<select value={areaId} onChange={event => { setAreaId(event.target.value); setProjectId(''); }}><option value="">Sin área</option>{areas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}</select></label><label>Objetivo<select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">Ninguno</option>{projects.filter(project => project.areaId === areaId).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label><label>Fecha límite opcional<input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /></label><footer><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="primary">Crear tarea</button></footer></form></Modal>;
+}
+
+function EventDialog({ existing, onClose }: { existing?: CalendarEvent; onClose: () => void }) {
+  const [event, setEvent] = useState<EventDraft>(existing ? stripEvent(existing) : newDraftEvent());
+  return <Modal onClose={onClose}><form onSubmit={async submit => { submit.preventDefault(); const now = new Date().toISOString(); if (existing) { const saved = { ...existing, ...event, updatedAt: now }; await db.calendarEvents.put(saved); await updateGoogleEvent(saved); } else { const saved = { ...event, id: createId(), createdAt: now, updatedAt: now }; await db.calendarEvents.add(saved); await createGoogleEvent(saved); } onClose(); }}><h2>{existing ? 'Editar evento' : 'Nuevo evento'}</h2><EventFields event={event} onChange={patch => setEvent(current => ({ ...current, ...patch }))} /><footer>{existing && <button type="button" className="danger-button" onClick={async () => { await deleteGoogleEvent(existing); await db.calendarEvents.delete(existing.id); onClose(); }}>Eliminar</button>}<span className="footer-spacer" /><button type="button" className="ghost" onClick={onClose}>Cancelar</button><button className="primary">Guardar evento</button></footer></form></Modal>;
+}
+
+function EventFields({ event, onChange, onRemove }: { event: Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'>; onChange: (patch: Partial<typeof event>) => void; onRemove?: () => void }) {
+  return <article className="event-form"><label className="full">Título<input required value={event.title} onChange={change => onChange({ title: change.target.value })} /></label><label className="toggle-line"><input type="checkbox" checked={event.allDay} onChange={change => onChange({ allDay: change.target.checked })} /> Todo el día</label><div className="form-grid"><label>Inicio<input type="datetime-local" value={event.startsAt.slice(0, 16)} onChange={change => onChange({ startsAt: change.target.value })} /></label><label>Final<input type="datetime-local" value={event.endsAt.slice(0, 16)} onChange={change => onChange({ endsAt: change.target.value })} /></label><label>Repetición<select value={event.recurrence ?? ''} onChange={change => onChange({ recurrence: change.target.value || undefined })}><option value="">No se repite</option><option value="daily">Todos los días</option><option value="weekly">Todas las semanas</option><option value="monthly">Todos los meses</option></select></label><label>Ubicación<input value={event.location ?? ''} onChange={change => onChange({ location: change.target.value })} /></label><label>Zona horaria<input value={event.timezone} onChange={change => onChange({ timezone: change.target.value })} /></label><label>Notificación<select value={event.notificationMinutes ?? 10} onChange={change => onChange({ notificationMinutes: Number(change.target.value) })}><option value="0">Al comenzar</option><option value="10">10 minutos antes</option><option value="30">30 minutos antes</option><option value="60">1 hora antes</option></select></label><label>Color<input type="color" value={event.color} onChange={change => onChange({ color: change.target.value })} /></label><label>Adjunto<input type="file" onChange={change => onChange({ attachmentName: change.target.files?.[0]?.name })} /></label><label className="full">Descripción<textarea value={event.description ?? ''} onChange={change => onChange({ description: change.target.value })} /></label></div>{onRemove && <button className="text-button" onClick={onRemove}>Eliminar evento</button>}</article>;
+}
+
+function TaskRow({ task }: { task: Task }) { return <div className={task.completed ? 'task-row completed' : 'task-row'}><button className="check-button" onClick={() => void db.tasks.update(task.id, { completed: !task.completed, completedAt: !task.completed ? new Date().toISOString() : undefined })}>{task.completed && <Check />}</button><div><strong>{task.title}</strong><small>{task.dueDate ? formatDate(task.dueDate) : 'Sin fecha'}</small></div></div>; }
+function HabitButton({ habit, area, project, date, done }: { habit: Habit; area?: Area; project?: Project; date: string; done: boolean }) { return <button className={done ? 'habit-row done' : 'habit-row'} onClick={() => void db.habitLogs.put({ id: `${habit.id}-${date}`, habitId: habit.id, date, completed: !done })}><span>{done ? <Check /> : <Flame />}</span><div><strong>{habit.name}</strong><small>{area?.name}{project ? ` · ${project.name}` : ''}</small></div></button>; }
+function AreaTabs({ areas, active, onChange }: { areas: DraftArea[]; active: number; onChange: (index: number) => void }) { return <div className="filter-row">{areas.map((area, index) => <button className={active === index ? 'active' : ''} key={area.id} onClick={() => onChange(index)}>{area.name || `Área ${index + 1}`}</button>)}</div>; }
+function SetupSection({ eyebrow, title, copy, children }: { eyebrow: string; title: string; copy: string; children: React.ReactNode }) { return <section><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{copy}</p>{children}</section>; }
+function Nav({ tab, current, set, icon, label }: { tab: Tab; current: Tab; set: (tab: Tab) => void; icon: React.ReactNode; label: string }) { return <button className={tab === current ? 'nav-button active' : 'nav-button'} onClick={() => set(tab)}>{icon}{label}</button>; }
+function PageTitle({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) { return <header className="page-header"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{subtitle}</p></div></header>; }
+function Empty({ title }: { title: string }) { return <div className="empty"><Inbox /><p>{title}</p></div>; }
+function Metric({ value, label }: { value: string; label: string }) { return <article className="metric-card"><strong>{value}</strong><span>{label}</span></article>; }
+function StatsCard({ title, rows }: { title: string; rows: [string, string | number][] }) { return <article className="panel"><h2>{title}</h2>{rows.map(([label, value]) => <div className="stat-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</article>; }
+function ThemeButton({ value, current, icon }: { value: Theme; current: Theme; icon: React.ReactNode }) { return <button className={current === value ? 'active' : ''} onClick={() => void updateProfile({ theme: value })}>{icon}{value === 'light' ? 'Claro' : value === 'dark' ? 'Oscuro' : 'Sistema'}</button>; }
+function Modal({ onClose, children }: { onClose: () => void; children: React.ReactNode }) { return <div className="modal-backdrop" onMouseDown={onClose}><section className="dialog" onMouseDown={event => event.stopPropagation()}>{children}</section></div>; }
+
+function MiniMonth({ year, month, events }: { year: number; month: number; events: CalendarEvent[] }) { const first = new Date(year, month, 1); const days = new Date(year, month + 1, 0).getDate(); const offset = (first.getDay() + 6) % 7; return <article className="mini-month"><strong>{new Intl.DateTimeFormat('es', { month: 'long' }).format(first)}</strong><div>{['L','M','X','J','V','S','D'].map(day => <small key={day}>{day}</small>)}{Array.from({ length: offset }, (_, index) => <span key={`x${index}`} />)}{Array.from({ length: days }, (_, index) => { const key = localDate(new Date(year, month, index + 1)); return <span className={events.some(event => event.startsAt.slice(0, 10) === key) ? 'has-event' : ''} key={key}>{index + 1}</span>; })}</div></article>; }
+function MonthGrid({ anchor, events, onEdit }: { anchor: Date; events: CalendarEvent[]; onEdit: (event: CalendarEvent) => void }) { const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1); const offset = (first.getDay() + 6) % 7; const cells = Array.from({ length: 42 }, (_, index) => new Date(anchor.getFullYear(), anchor.getMonth(), index - offset + 1)); return <div className="month-grid">{['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(day => <strong key={day}>{day}</strong>)}{cells.map(day => { const key = localDate(day); return <article className={day.getMonth() === anchor.getMonth() ? '' : 'muted'} key={key}><span>{day.getDate()}</span>{events.filter(event => event.startsAt.slice(0, 10) === key).slice(0, 3).map(event => <small key={event.id} onClick={() => onEdit(event)} style={{ borderColor: event.color }}>{event.title}</small>)}</article>; })}</div>; }
+
+function newDraftEvent(): Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'> { const start = new Date(); start.setMinutes(0, 0, 0); start.setHours(start.getHours() + 1); const end = new Date(start); end.setHours(end.getHours() + 1); return { title: '', startsAt: localInput(start), endsAt: localInput(end), allDay: false, color: '#c7a75a', notificationMinutes: 10, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }; }
+function stripEvent(event: CalendarEvent): EventDraft {
+  return {
+    title: event.title, startsAt: event.startsAt, endsAt: event.endsAt, allDay: event.allDay,
+    recurrence: event.recurrence, location: event.location, description: event.description,
+    attachmentName: event.attachmentName, color: event.color,
+    notificationMinutes: event.notificationMinutes, timezone: event.timezone
+  };
+}
+function localInput(date: Date) { const offset = date.getTimezoneOffset() * 60000; return new Date(date.getTime() - offset).toISOString().slice(0, 16); }
+function formatDate(value: string) { return new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value.slice(0, 10)}T12:00:00`)); }
+function formatDateTime(value: string) { return new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value)); }
+function time(value: string) { return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(value)); }
+function daysUntil(value: string) { return Math.max(0, Math.ceil((new Date(`${value}T23:59:59`).getTime() - Date.now()) / 86400000)); }
+function dateSort(a: Task, b: Task) { return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'); }
+function calendarTitle(date: Date, mode: CalendarViewMode) { return mode === 'year' ? String(date.getFullYear()) : new Intl.DateTimeFormat('es', { month: 'long', year: 'numeric' }).format(date); }
+function habitRate(habits: Habit[], logs: { habitId: string; completed: boolean }[]) { if (!habits.length) return 0; const related = logs.filter(log => habits.some(habit => habit.id === log.habitId)); return related.length ? Math.round(related.filter(log => log.completed).length / related.length * 100) : 0; }
+function bestHabitStreak(habits: Habit[], logs: { habitId: string; date: string; completed: boolean }[]) { const dates = [...new Set(logs.filter(log => log.completed && habits.some(habit => habit.id === log.habitId)).map(log => log.date))].sort(); let best = 0; let run = 0; let previous = ''; for (const date of dates) { const expected = previous ? new Date(`${previous}T12:00:00`) : undefined; expected?.setDate(expected.getDate() + 1); run = expected && localDate(expected) === date ? run + 1 : 1; best = Math.max(best, run); previous = date; } return best; }
+async function updateProfile(patch: Partial<Profile>) { await db.profiles.update(PROFILE_ID, patch); }
+async function exportWorkbook() { const [areas, projects, tasks, habits, logs, events] = await Promise.all([db.areas.toArray(), db.projects.toArray(), db.tasks.toArray(), db.habits.toArray(), db.habitLogs.toArray(), db.calendarEvents.toArray()]); const sheets = { Areas: areas, Goals: projects, Tasks: tasks, Habits: habits, HabitLogs: logs, Calendar: events }; const html = `<html><head><meta charset="utf-8"></head><body>${Object.entries(sheets).map(([name, rows]) => `<table><tr><th colspan="99">${name}</th></tr>${rows.length ? `<tr>${Object.keys(rows[0]).map(key => `<th>${key}</th>`).join('')}</tr>${rows.map(row => `<tr>${Object.values(row).map(value => `<td>${String(value ?? '')}</td>`).join('')}</tr>`).join('')}` : '<tr><td>Sin datos</td></tr>'}</table><br/>`).join('')}</body></html>`; const blob = new Blob([html], { type: 'application/vnd.ms-excel' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `productivity-${localDate(new Date())}.xls`; link.click(); URL.revokeObjectURL(link.href); }
