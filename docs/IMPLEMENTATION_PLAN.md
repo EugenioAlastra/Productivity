@@ -4,6 +4,7 @@
 |---|---|---|
 | 0 | Arquitectura, requisitos, datos, riesgos y ADR | VERIFICADO |
 | R1 | Rediseño trimestral: áreas, objetivos, hábitos, calendario y progreso | IMPLEMENTADO |
+| R2 | Tareas globales, planificación anual, rueda de la vida, Salud y Finanzas | IMPLEMENTADO EN PRUEBA |
 | 1 | Recorrido vertical local, offline y persistente | EN CURSO |
 | 2 | PDF, imágenes y voz experimentales | VERIFICADO LOCALMENTE |
 | 3 | Privacidad, accesibilidad, errores y endurecimiento | NO INICIADO |
@@ -25,6 +26,15 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 13 pruebas aprobadas.
+- `npm run test`: 18 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
-- `npm run test:e2e`: 4 pruebas aprobadas en Chromium, repartidas entre escritorio y móvil.
+- `npm run test:e2e`: 6/6 aprobadas en Chromium, con perfiles móvil y escritorio.
+
+## Bloque R2
+
+- Tareas: clasificación global, CRUD, ejecución separada de vencimiento y sin integración con Calendar.
+- Goals: selección de año y de cualquiera de los cuatro trimestres.
+- Progress: rueda mensual manual y estadísticas objetivas separadas.
+- Salud: resumen y registros locales de ejercicio, sueño, alimentación y bienestar.
+- Finanzas: resumen, movimientos locales precisos y base persistente para categorías, presupuestos y objetivos.
+- Persistencia: migración Dexie v3 aditiva, sin reiniciar onboarding.

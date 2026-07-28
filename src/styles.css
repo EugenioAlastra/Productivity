@@ -254,6 +254,23 @@ textarea { min-height: 130px; resize: vertical; }
   gap: .65rem;
 }
 
+.task-section { margin: 24px 0; display: grid; gap: 12px; }
+.task-section > h2 { font-size: 1.2rem; }
+.task-section > div { display: grid; gap: 8px; }
+.task-manage-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
+.task-manage-row > div:last-child { display: flex; align-items: center; gap: 10px; }
+.overdue-section h2 { color: #e07a78; }
+.more-menu { display: none; }
+.rating-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.rating-grid .panel { display: grid; gap: 10px; }
+.radar-scroll { overflow: auto; margin: 20px 0; }
+.radar { width: min(100%, 680px); min-width: 360px; display: block; margin: auto; }
+.radar circle, .radar line { fill: none; stroke: var(--border); }
+.radar polygon { fill: color-mix(in srgb, var(--accent), transparent 68%); stroke: var(--accent); stroke-width: 3; }
+.radar .radar-point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.radar text { fill: var(--text); font-size: 14px; text-anchor: middle; }
+.health-form, .finance-form { display: grid; gap: 12px; margin: 20px 0; }
+
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(115px, 1fr)); overflow-x: auto; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
 .day-column { min-height: 480px; border-right: 1px solid var(--border); padding: 12px; }
 .day-column:last-child { border: 0; }
@@ -293,6 +310,9 @@ textarea { min-height: 130px; resize: vertical; }
   .bottom-nav { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; height: calc(68px + env(safe-area-inset-bottom)); padding: 8px 18px env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--surface), transparent 5%); border-top: 1px solid var(--border); backdrop-filter: blur(14px); }
   .bottom-nav button { border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; border-radius: 12px; }
   .bottom-nav button.active { color: var(--accent); background: color-mix(in srgb, var(--accent), transparent 88%); }
+  .more-menu { position: fixed; z-index: 9; right: 14px; bottom: calc(74px + env(safe-area-inset-bottom)); display: grid; min-width: 190px; padding: 10px; gap: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+  .more-menu button { min-height: 44px; text-align: left; padding: 0 14px; color: var(--text); background: transparent; border: 0; border-radius: 10px; }
+  .task-manage-row { grid-template-columns: 1fr; }
   .dashboard-grid { grid-template-columns: 1fr; }
   .quick-actions { grid-template-columns: repeat(5, minmax(68px, 1fr)); overflow-x: auto; }
   .metric-grid { grid-template-columns: 1fr; }

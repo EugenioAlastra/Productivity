@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeProjects, areaProgress, areaStatus, completionRate, expectedQuarterProgress, objectiveProgress,
-  quarterFor, referencesAfterAreaDeletion, referencesAfterProjectDeletion, type Habit, type Project, type Task
+  activeProjects, areaProgress, areaStatus, budgetUsage, classifyPendingTasks, completionRate, expectedQuarterProgress, financialSummary, objectiveProgress,
+  migrateLegacyTask, quarterFor, quartersForYear, referencesAfterAreaDeletion, referencesAfterProjectDeletion, sleepDurationMinutes, validLifeScore, type Budget, type FinancialTransaction, type Habit, type Project, type Task
 } from './domain';
 
 const task = (completed: boolean): Task => ({ id: crypto.randomUUID(), title: 'Test', completed, createdAt: new Date().toISOString() });
@@ -9,6 +9,53 @@ const task = (completed: boolean): Task => ({ id: crypto.randomUUID(), title: 'T
 describe('progreso provisional', () => {
   it('calcula el porcentaje simple de tareas completadas', () => {
     expect(completionRate([task(true), task(false)])).toBe(50);
+  });
+});
+
+describe('nuevo bloque anual y sensible', () => {
+  it('clasifica tareas sin perder su fecha original', () => {
+    const tasks = [
+      { ...task(false), id: 'late', scheduledDate: '2026-07-01' },
+      { ...task(false), id: 'today', scheduledDate: '2026-07-28' },
+      { ...task(false), id: 'future', scheduledDate: '2026-08-01' },
+      { ...task(false), id: 'none' },
+      { ...task(true), id: 'done', scheduledDate: '2026-07-28' }
+    ];
+    const groups = classifyPendingTasks(tasks, '2026-07-28');
+    expect(groups.overdue[0]).toMatchObject({ id: 'late', scheduledDate: '2026-07-01' });
+    expect(groups.today.map(item => item.id)).toEqual(['today']);
+    expect(groups.upcoming.map(item => item.id)).toEqual(['future']);
+    expect(groups.unscheduled.map(item => item.id)).toEqual(['none']);
+  });
+
+  it('migra dueDate histórico a fecha de ejecución sin perder el límite', () => {
+    expect(migrateLegacyTask({ id: 'legacy', dueDate: '2026-08-15' })).toMatchObject({
+      id: 'legacy', dueDate: '2026-08-15', scheduledDate: '2026-08-15', quarterId: '2026-Q3'
+    });
+  });
+
+  it('define los cuatro trimestres calendario', () => {
+    expect(quartersForYear(2026).map(item => [item.startsAt, item.endsAt])).toEqual([
+      ['2026-01-01', '2026-03-31'], ['2026-04-01', '2026-06-30'],
+      ['2026-07-01', '2026-09-30'], ['2026-10-01', '2026-12-31']
+    ]);
+  });
+
+  it('valida la rueda y calcula sueño al cruzar medianoche', () => {
+    expect(validLifeScore(10)).toBe(true);
+    expect(validLifeScore(5.5)).toBe(false);
+    expect(validLifeScore(11)).toBe(false);
+    expect(sleepDurationMinutes('2026-07-28T23:00', '2026-07-29T07:30')).toBe(510);
+  });
+
+  it('mantiene importes monetarios en unidades menores enteras', () => {
+    const items: FinancialTransaction[] = [
+      { id: 'i', type: 'income', amountMinor: 10005, currency: 'ARS', date: '2026-07-01', createdAt: '' },
+      { id: 'e', type: 'expense', amountMinor: 2501, currency: 'ARS', date: '2026-07-02', categoryId: 'food', createdAt: '' }
+    ];
+    expect(financialSummary(items)).toEqual({ income: 10005, expense: 2501, balance: 7504 });
+    const budget: Budget = { id: 'b', name: 'Comida', period: 'monthly', periodKey: '2026-07', amountMinor: 5000, currency: 'ARS', categoryId: 'food', warningPercent: 80, createdAt: '' };
+    expect(budgetUsage(budget, items)).toEqual({ used: 2501, remaining: 2499, percent: 50 });
   });
 });
 

@@ -31,9 +31,29 @@ test('crea y archiva un área después del onboarding', async ({ page }) => {
   await page.getByLabel('Nombre').fill('Salud');
   await page.getByLabel(/Estado deseado/i).fill('Entrenar con constancia');
   await page.getByRole('button', { name: 'Guardar' }).click();
-  await page.getByRole('button', { name: /Salud/i }).click();
+  await page.locator('main .area-card', { hasText: 'Salud' }).click();
   await expect(page.getByRole('heading', { name: 'Entrenar con constancia' })).toBeVisible();
   await page.getByRole('button', { name: /Editar área/i }).click();
   await page.getByRole('button', { name: /Archivar/i }).click();
-  await expect(page.getByRole('button', { name: /Salud/i })).toHaveCount(0);
+  await expect(page.locator('main .area-card', { hasText: 'Salud' })).toHaveCount(0);
+});
+
+test('navegación responsive permite acceder a tareas, salud y finanzas', async ({ page, isMobile }) => {
+  await completeOnboarding(page);
+  await page.getByRole('button', { name: 'Tareas' }).last().click();
+  await expect(page.getByRole('heading', { name: 'Tareas' })).toBeVisible();
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Más' }).click();
+    await page.getByRole('button', { name: 'Salud' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Salud' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Salud' })).toBeVisible();
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Más' }).click();
+    await page.getByRole('button', { name: 'Finanzas' }).click();
+  } else {
+    await page.getByRole('button', { name: 'Finanzas' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Finanzas' })).toBeVisible();
 });

@@ -14,6 +14,7 @@ export interface Profile {
   quietHoursStart?: string;
   quietHoursEnd?: string;
   googleEmail?: string;
+  currency?: string;
 }
 
 export interface Quarter {
@@ -32,6 +33,9 @@ export interface Area {
   color: string;
   archived: boolean;
   createdAt: string;
+  year?: number;
+  description?: string;
+  archivedAt?: string;
 }
 
 export interface Project {
@@ -46,6 +50,7 @@ export interface Project {
   completed: boolean;
   archived: boolean;
   createdAt: string;
+  quarterIds?: string[];
 }
 
 export interface Task {
@@ -54,11 +59,42 @@ export interface Task {
   areaId?: string;
   projectId?: string;
   dueDate?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  quarterId?: string;
   reminderAt?: string;
   completed: boolean;
   completedAt?: string;
   createdAt: string;
 }
+
+export interface Milestone {
+  id: string; name: string; areaId?: string; projectId?: string; quarterId: string; plannedDate: string;
+  completed: boolean; completedAt?: string; createdAt: string;
+}
+
+export interface AreaQuarterPlan {
+  id: string; areaId: string; quarterId: string; desiredState: string; createdAt: string; updatedAt: string;
+}
+
+export interface MonthlyLifeReview {
+  id: string; profileId: string; year: number; month: number; createdAt: string; updatedAt: string;
+}
+export interface MonthlyAreaRating {
+  id: string; reviewId: string; areaId: string; areaNameSnapshot: string; areaDescriptionSnapshot?: string;
+  score: number; note?: string; createdAt: string; updatedAt: string;
+}
+
+export interface WorkoutRoutine { id: string; name: string; areaId?: string; archived: boolean; createdAt: string }
+export interface ExerciseSession { id: string; routineId?: string; activity: string; date: string; durationMinutes: number; distanceKm?: number; notes?: string; areaId?: string; projectId?: string; habitId?: string; createdAt: string }
+export interface SleepLog { id: string; date: string; startsAt: string; endsAt: string; quality?: number; note?: string; createdAt: string }
+export interface NutritionLog { id: string; occurredAt: string; mealType: string; description: string; waterMl?: number; note?: string; attachmentName?: string; createdAt: string }
+export interface WellbeingLog { id: string; date: string; energy: number; general: number; stress?: number; note?: string; createdAt: string }
+
+export interface FinancialCategory { id: string; name: string; color: string; archived: boolean; createdAt: string }
+export interface FinancialTransaction { id: string; type: 'income' | 'expense'; amountMinor: number; currency: string; date: string; time?: string; categoryId?: string; description?: string; paymentMethod?: string; recurring?: boolean; areaId?: string; projectId?: string; createdAt: string }
+export interface Budget { id: string; name: string; period: 'monthly' | 'quarterly'; periodKey: string; amountMinor: number; currency: string; categoryId?: string; warningPercent: number; createdAt: string }
+export interface FinancialGoal { id: string; name: string; targetMinor: number; currentMinor: number; currency: string; dueDate?: string; status: 'active' | 'completed' | 'archived'; createdAt: string }
 
 export interface Habit {
   id: string;
@@ -115,6 +151,42 @@ export function quarterFor(date = new Date()) {
     startsAt: localDate(start),
     endsAt: localDate(end)
   };
+}
+
+export function quartersForYear(year: number) {
+  return Array.from({ length: 4 }, (_, index) => quarterFor(new Date(year, index * 3, 15)));
+}
+
+export function classifyPendingTasks(tasks: Task[], today: string) {
+  const pending = tasks.filter(task => !task.completed);
+  return {
+    overdue: pending.filter(task => task.scheduledDate && task.scheduledDate < today),
+    today: pending.filter(task => task.scheduledDate === today),
+    upcoming: pending.filter(task => task.scheduledDate && task.scheduledDate > today).sort(taskScheduleSort),
+    unscheduled: pending.filter(task => !task.scheduledDate)
+  };
+}
+
+export function taskScheduleSort(a: Task, b: Task) {
+  return `${a.scheduledDate ?? '9999'}T${a.scheduledTime ?? '99:99'}`.localeCompare(`${b.scheduledDate ?? '9999'}T${b.scheduledTime ?? '99:99'}`);
+}
+
+export function migrateLegacyTask<T extends Partial<Task>>(task: T): T & Pick<Task, 'scheduledDate' | 'quarterId'> {
+  const scheduledDate = task.scheduledDate ?? task.dueDate;
+  const quarterId = task.quarterId ?? (scheduledDate ? quarterFor(new Date(`${scheduledDate}T12:00:00`)).id : undefined);
+  return { ...task, scheduledDate, quarterId };
+}
+
+export function validLifeScore(score: number) { return Number.isInteger(score) && score >= 0 && score <= 10; }
+export function sleepDurationMinutes(startsAt: string, endsAt: string) { return Math.max(0, Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60000)); }
+export function financialSummary(items: FinancialTransaction[]) {
+  const income = items.filter(item => item.type === 'income').reduce((sum, item) => sum + item.amountMinor, 0);
+  const expense = items.filter(item => item.type === 'expense').reduce((sum, item) => sum + item.amountMinor, 0);
+  return { income, expense, balance: income - expense };
+}
+export function budgetUsage(budget: Budget, items: FinancialTransaction[]) {
+  const used = items.filter(item => item.type === 'expense' && (!budget.categoryId || item.categoryId === budget.categoryId)).reduce((sum, item) => sum + item.amountMinor, 0);
+  return { used, remaining: budget.amountMinor - used, percent: budget.amountMinor ? Math.round(used / budget.amountMinor * 100) : 0 };
 }
 
 export function localDate(date: Date) {

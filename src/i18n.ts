@@ -3,14 +3,15 @@ const copy = {
     today: 'Hoy', calendar: 'Calendario', goals: 'Objetivos', habits: 'Hábitos', progress: 'Progreso', settings: 'Configuración',
     nextAction: 'Próxima acción', start: 'Comenzar', tasks: 'Tareas del día', agenda: 'Agenda inmediata', noTasks: 'Tu día está despejado.',
     addTask: 'Nueva tarea', addHabit: 'Nuevo hábito', focus: 'Concentración', inbox: 'Bandeja de entrada', complete: 'Completar',
+    taskList: 'Tareas', health: 'Salud', finance: 'Finanzas', lifeWheel: 'Rueda de la vida', more: 'Más',
   },
   en: {
     today: 'Today', calendar: 'Calendar', goals: 'Goals', habits: 'Habits', progress: 'Progress', settings: 'Settings',
     nextAction: 'Next action', start: 'Start', tasks: "Today's tasks", agenda: 'Upcoming schedule', noTasks: 'Your day is clear.',
     addTask: 'New task', addHabit: 'New habit', focus: 'Focus', inbox: 'Inbox', complete: 'Complete',
+    taskList: 'Tasks', health: 'Health', finance: 'Finance', lifeWheel: 'Wheel of life', more: 'More',
   }
 } as const;
 
 export type Locale = keyof typeof copy;
 export const t = (locale: Locale, key: keyof typeof copy.es) => copy[locale][key];
-

@@ -12,4 +12,8 @@
 | R-008 | Especificación §12 | PDF, imágenes y voz | Prueba técnica | 2 | Alta | VERIFICADO LOCALMENTE | PDF preserva filas/columnas, grillas tabulares, OCR, múltiples eventos por voz, vista previa y confirmación; pruebas unitarias | Documentos complejos reales requieren validación continua |
 | R-009 | Especificación §9 | Google Calendar | MVP | 4 | Media | IMPLEMENTADO EN PRUEBA | Identidad interna remota, huella anti-duplicados y última edición; pruebas unitarias | OAuth y prueba con cuenta real requieren credencial/cuenta |
 | R-010 | Especificación §20 | Android y widget Hoy | Prueba técnica | 4 | Alta | NO INICIADO | Pendiente | Toolchain nativo |
-| R-011 | Especificación §18 | Salud, finanzas y comunidad | Posterior confirmado | Futuro | Baja | POSTERGADO | `DEFERRED_SCOPE.md` | Validación futura |
+| R-011 | Bloque R2 | Salud, ejercicio, sueño, alimentación y bienestar local | MVP ampliado | R2 | Alta | IMPLEMENTADO EN PRUEBA | Tablas Dexie v3 + pestaña Salud + pruebas de dominio | GPS de fondo y rutinas detalladas parciales |
+| R-012 | Bloque R2 | Finanzas personales sin bancos | MVP ampliado | R2 | Alta | IMPLEMENTADO EN PRUEBA | Unidades menores, movimientos, balance, presupuestos persistentes | CRUD avanzado de categorías/objetivos parcial |
+| R-013 | Bloque R2 | Pestaña global de tareas | MVP ampliado | R2 | Alta | IMPLEMENTADO | Clasificación, CRUD y migración `dueDate` | Tareas excluidas de Calendar/Google por arquitectura |
+| R-014 | Bloque R2 | Planificación anual por cuatro trimestres e hitos | MVP ampliado | R2 | Alta | IMPLEMENTADO PARCIALMENTE | Selector anual/trimestral y tablas de planes/hitos | Revisión guiada de cierre trimestral pendiente |
+| R-015 | Bloque R2 | Rueda de la vida mensual manual | MVP ampliado | R2 | Alta | IMPLEMENTADO | Radar responsive, snapshots y ratings locales | Comparación histórica ampliada pendiente |

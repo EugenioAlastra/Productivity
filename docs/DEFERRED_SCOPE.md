@@ -2,7 +2,6 @@
 
 No pertenece al primer recorrido vertical:
 
-- ejercicio, GPS, alimentación, sueño ampliado y finanzas;
 - comunidad, amigos, grupos, desafíos y sesiones compartidas;
 - Outlook Calendar;
 - coach y recompensas reales;
@@ -12,3 +11,6 @@ No pertenece al primer recorrido vertical:
 
 Sí se crean contratos o modelos mínimos cuando evitan una arquitectura descartable.
 
+## Alcance retirado del backlog
+
+Salud, ejercicio, sueño, alimentación, bienestar y finanzas personales pasan al bloque R2. Permanecen postergadas únicamente sus capacidades externas o avanzadas: GPS fiable en segundo plano, conexión bancaria, asesoramiento médico/nutricional/financiero e importación automática de movimientos.
