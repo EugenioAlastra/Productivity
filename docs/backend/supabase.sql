@@ -2,13 +2,17 @@
 create table if not exists public.productivity_records (
   owner_id uuid not null references auth.users(id) on delete cascade,
   entity_type text not null,
-  id uuid not null,
+  id text not null,
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null,
   updated_at timestamptz not null,
   deleted_at timestamptz,
   primary key (owner_id, entity_type, id)
 );
+
+-- Compatibilidad con instalaciones que crearon inicialmente `id` como uuid.
+alter table public.productivity_records
+  alter column id type text using id::text;
 
 create table if not exists public.productivity_migrations (
   owner_id uuid not null references auth.users(id) on delete cascade,

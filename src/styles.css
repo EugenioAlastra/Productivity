@@ -391,6 +391,10 @@ html { font-size: 15px }
 .compact-hero { padding: clamp(1rem, 2vw, 1.6rem); min-height: 0 }
 .compact-setup { max-width: 720px; padding: 1.25rem }
 .setup-error { color: #d66d75; margin: 0; }
+.sync-indicator { margin:.35rem .1rem .8rem; padding:.4rem .65rem; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted); font-size:.78rem }
+.sync-indicator.synced { color:#62c995 }
+.sync-indicator.error { color:#e2848c }
+.sync-indicator.pending,.sync-indicator.syncing { color:var(--accent) }
 .today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 42fr 58fr; height: clamp(620px, calc(100vh - 12rem), 760px); gap: .9rem }
 .today-habits { grid-row: span 2 }
 .habit-today-group + .habit-today-group { margin-top: .8rem }

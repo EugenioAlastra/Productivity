@@ -49,6 +49,15 @@ import {
   type FinancialVoiceDraft,
 } from "./financeVoice";
 import { formatDisplayDate, parseDisplayDate } from "./dates";
+import {
+  currentSyncState,
+  initializeSync,
+  signIn,
+  signOut,
+  supabaseConfigured,
+  synchronize,
+  type SyncViewState,
+} from "./supabase";
 
 type Tab = "today" | "goals" | "habits" | "finance" | "progress" | "settings";
 type Locale = Profile["language"];
@@ -369,13 +378,97 @@ const defaultProfile: Profile = {
 
 export function App() {
   const profile = useLiveQuery(() => db.profiles.get(PROFILE_ID), [], null);
+  const [syncState, setSyncState] = useState(currentSyncState);
+  const syncRequired =
+    supabaseConfigured && import.meta.env.VITE_SYNC_REQUIRED === "true";
   useEffect(() => {
-    if (profile === undefined) void db.profiles.put(defaultProfile);
-  }, [profile]);
+    if (
+      profile === undefined &&
+      (!syncRequired || (syncState.session && syncState.hydrated))
+    )
+      void db.profiles.put(defaultProfile);
+  }, [profile, syncRequired, syncState.session, syncState.hydrated]);
+  useEffect(() => {
+    const update = (event: Event) =>
+      setSyncState((event as CustomEvent<SyncViewState>).detail);
+    window.addEventListener("productivity:sync-state", update);
+    void initializeSync();
+    return () => window.removeEventListener("productivity:sync-state", update);
+  }, []);
+  if (syncRequired && !syncState.initialized)
+    return <main className="loading">Productivity…</main>;
+  if (syncRequired && !syncState.session) return <PrivateLogin />;
+  if (syncRequired && !profile && !syncState.hydrated)
+    return <main className="loading">Sincronizando…</main>;
   if (!profile) return <main className="loading">Productivity…</main>;
   if (!profile.onboardingDone || profile.setupVersion < SETUP_VERSION)
     return <Onboarding profile={profile} />;
-  return <Workspace profile={profile} />;
+  return <Workspace profile={profile} syncState={syncState} />;
+}
+
+function PrivateLogin() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <main className="setup-shell compact-setup">
+      <section className="setup-card">
+        <div className="brand-row">
+          <img className="brand-small" src="/assets/productivity-symbol-ui.png" alt="" />
+          <strong>Productivity</strong>
+        </div>
+        <h1>Acceso privado</h1>
+        <p>
+          Iniciá sesión con el único usuario autorizado. La sesión permanecerá
+          activa en este dispositivo.
+        </p>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError("");
+            try {
+              await signIn(email.trim(), password);
+            } catch (reason) {
+              setError(
+                reason instanceof Error
+                  ? reason.message
+                  : "No se pudo iniciar sesión.",
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            Correo
+            <input
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <label>
+            Contraseña
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+          {error && <p className="setup-error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            {busy ? "Ingresando…" : "Ingresar"}
+          </button>
+        </form>
+      </section>
+    </main>
+  );
 }
 
 function Onboarding({ profile }: { profile: Profile }) {
@@ -510,7 +603,13 @@ function Onboarding({ profile }: { profile: Profile }) {
   );
 }
 
-function Workspace({ profile }: { profile: Profile }) {
+function Workspace({
+  profile,
+  syncState,
+}: {
+  profile: Profile;
+  syncState: SyncViewState;
+}) {
   const locale = profile.language;
   const [tab, setTab] = useState<Tab>("today");
   const [more, setMore] = useState(false);
@@ -575,6 +674,13 @@ function Workspace({ profile }: { profile: Profile }) {
           />
           <strong>Productivity</strong>
         </div>
+        <button
+          className={`sync-indicator ${syncState.status}`}
+          onClick={() => void synchronize()}
+          title={syncState.message}
+        >
+          {syncLabel(syncState, locale)}
+        </button>
         <nav>
           {nav.map((item) => (
             <Nav
@@ -650,7 +756,14 @@ function Workspace({ profile }: { profile: Profile }) {
             quarter={quarter}
           />
         )}
-        {tab === "settings" && <SettingsPage profile={profile} />}
+        {tab === "settings" && (
+          <>
+            <SettingsPage profile={profile} />
+            <button className="ghost" onClick={() => void signOut()}>
+              {locale === "es" ? "Cerrar sesión" : "Sign out"}
+            </button>
+          </>
+        )}
       </main>
       <nav className="bottom-nav">
         {nav.slice(0, 4).map((item) => (
@@ -2800,6 +2913,26 @@ function statusLabel(status: AreaStatus, locale: Locale) {
           ? "ahead"
           : "statusCompleted",
   );
+}
+function syncLabel(state: SyncViewState, locale: Locale) {
+  const labels = {
+    es: {
+      synced: "Sincronizado",
+      syncing: "Sincronizando…",
+      offline: "Sin conexión",
+      pending: "Cambios pendientes",
+      error: "Error · Reintentar",
+    },
+    en: {
+      synced: "Synced",
+      syncing: "Syncing…",
+      offline: "Offline",
+      pending: "Pending changes",
+      error: "Error · Retry",
+    },
+  } as const;
+  const label = labels[locale][state.status];
+  return state.pending ? `${label} (${state.pending})` : label;
 }
 function formatDate(value: string, locale: Locale) {
   void locale;

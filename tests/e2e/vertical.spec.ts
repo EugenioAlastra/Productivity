@@ -255,7 +255,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(60);
+  ).toBe(70);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({

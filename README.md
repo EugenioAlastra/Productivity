@@ -33,6 +33,8 @@ Las pruebas E2E requieren `npx playwright install chromium` antes de ejecutar `n
 
 ## Sincronización privada (pendiente de credenciales)
 
-La arquitectura remota elegida es Supabase. Para activarla se necesita crear un proyecto gratuito privado, deshabilitar el registro público, crear el único usuario autorizado y ejecutar `docs/backend/supabase.sql`. No compartas la clave `service_role`: la aplicación sólo deberá recibir la URL y clave pública del proyecto. La conexión aún no está activa y el modo actual continúa siendo exclusivamente local.
+La arquitectura remota usa Supabase. Copiá `.env.example` como `.env.local`, configurá la URL y clave pública, ejecutá `docs/backend/supabase.sql`, deshabilitá el registro público y creá el único usuario autorizado. No compartas la clave `service_role`.
+
+La sesión se conserva en cada dispositivo. IndexedDB mantiene la copia local y la cola; la aplicación sincroniza al abrir, enfocar, reconectar, después de cambios, cada 30 segundos y mediante Realtime. Si el esquema se creó con una versión anterior, ejecutá también `docs/backend/supabase-v2-text-ids.sql`.
 
 El micrófono requiere `https://` o `localhost`. Una dirección LAN `http://192.168...` no es un entorno válido para probar voz en Chrome Android.

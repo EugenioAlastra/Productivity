@@ -10,8 +10,10 @@
 | Widget Android requiere toolchain nativo | Checkpoint separado con datos no sensibles |
 | Fórmula de gamificación no validada | Configurable, determinista y marcada provisional |
 | Offline y conflictos | Cola local; nunca borrar cambios silenciosamente |
+| Registro público Supabase habilitado | Deshabilitar `Allow new users to sign up` antes de usar datos reales |
+| Auditoría npm | Producción reporta 2 vulnerabilidades altas transitivas en React Router; `npm audit fix` no ofrece corrección no disruptiva. No usar RSC/Actions y actualizar al publicarse una versión corregida |
 | Alcance muy grande | Recorrido vertical antes de ampliar módulos |
 
 ## Bloqueos actuales
 
-Ninguno para el modo local, las pruebas E2E o el Checkpoint 1. La validación contra una cuenta real de Google requiere OAuth autorizado. Firma y publicación permanecen bloqueadas hasta solicitud justificada.
+La sincronización autenticada queda bloqueada hasta deshabilitar el registro público, ejecutar `docs/backend/supabase-v2-text-ids.sql` y probar con el único usuario autorizado. Firma y publicación HTTPS permanecen pendientes.

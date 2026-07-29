@@ -1,6 +1,6 @@
 # ADR-008: sincronización privada single-user
 
-Estado: aceptada, implementación remota bloqueada por credenciales.
+Estado: aceptada e implementada localmente; verificación autenticada bloqueada por configuración.
 
 ## Decisión
 
@@ -12,4 +12,4 @@ Cada registro conserva UUID estable y marcas de creación/actualización. La úl
 
 ## Consecuencias
 
-Se necesita crear un proyecto externo, un usuario privado y ejecutar el SQL versionado. Hasta entonces sólo están implementados y probados los contratos locales; no existe sincronización bidireccional activa ni una prueba legítima entre celular y computadora.
+El proyecto y RLS existen. Dexie v7 mantiene la cola, el cliente conserva sesión y sincroniza mediante push/pull, eventos de ciclo de vida y Realtime. Antes de usar datos reales debe deshabilitarse el registro público, aplicarse la migración de IDs de texto y verificarse el recorrido autenticado entre celular y computadora.

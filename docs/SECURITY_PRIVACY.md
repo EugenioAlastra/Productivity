@@ -16,7 +16,7 @@
 - La arquitectura seleccionada usa Supabase Auth y políticas RLS `auth.uid() = owner_id`; no habrá registro público.
 - Sólo se usarán URL y clave pública/anon en el frontend. La clave `service_role`, contraseñas y secretos administrativos nunca se incorporan al cliente.
 - IndexedDB sigue siendo la copia local para carga rápida y acciones sin conexión; no se elimina después de migrar.
-- El proyecto remoto todavía no existe/configura. Por ello los datos permanecen locales y no debe asumirse privacidad remota ni sincronización activa.
+- Las tablas remotas y RLS respondieron correctamente a una consulta anónima sin exponer filas. El 29/07/2026 la API pública de Auth informó `disable_signup: false`; debe cambiarse a `true` antes del uso privado.
 - El navegador puede implementar Web Speech mediante servicios del proveedor del navegador. Productivity no conserva audio, pero el usuario debe revisar la política de Chrome antes de usar voz con datos sensibles.
 
 ## Datos históricos de Salud y Finanzas

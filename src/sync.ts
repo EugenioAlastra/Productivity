@@ -11,6 +11,10 @@ export interface SyncRecord<T = unknown> {
   syncStatus: SyncStatus;
 }
 
+export interface LocalSyncRecord<T = unknown> extends SyncRecord<T> {
+  key: string;
+}
+
 export function resolveLastWriteWins<T>(
   local: SyncRecord<T>,
   remote: SyncRecord<T>,

@@ -31,6 +31,29 @@ import {
   milestoneToProject,
 } from "./domain";
 import { createLocalId } from "./id";
+import type { LocalSyncRecord } from "./sync";
+
+export const SYNC_ENTITY_TABLES = [
+  "profiles",
+  "quarters",
+  "areas",
+  "projects",
+  "habits",
+  "habitLogs",
+  "financialCategories",
+  "financialTransactions",
+  "budgets",
+  "financialGoals",
+  "areaProgressSnapshots",
+] as const;
+
+let suppressSyncHooks = false;
+export function withoutSyncHooks<T>(operation: () => Promise<T>) {
+  suppressSyncHooks = true;
+  return operation().finally(() => {
+    suppressSyncHooks = false;
+  });
+}
 
 class ProductivityDatabase extends Dexie {
   profiles!: EntityTable<Profile, "id">;
@@ -56,6 +79,7 @@ class ProductivityDatabase extends Dexie {
   budgets!: EntityTable<Budget, "id">;
   financialGoals!: EntityTable<FinancialGoal, "id">;
   areaProgressSnapshots!: EntityTable<AreaProgressSnapshot, "id">;
+  syncRecords!: EntityTable<LocalSyncRecord, "key">;
 
   constructor() {
     super("productivity-local");
@@ -226,7 +250,57 @@ class ProductivityDatabase extends Dexie {
           );
         }
       });
+    this.version(7).stores({
+      syncRecords:
+        "key, entityType, id, ownerId, syncStatus, updatedAt, deletedAt",
+    });
+    this.installSyncHooks();
   }
+
+  private installSyncHooks() {
+    for (const tableName of SYNC_ENTITY_TABLES) {
+      const table = this.table(tableName);
+      table.hook("creating", (id, object) => {
+        if (!suppressSyncHooks)
+          queueSyncRecord(tableName, String(id ?? object.id), object);
+      });
+      table.hook("updating", (changes, id, object) => {
+        if (!suppressSyncHooks)
+          queueSyncRecord(tableName, String(id), { ...object, ...changes });
+      });
+      table.hook("deleting", (id, object) => {
+        if (!suppressSyncHooks)
+          queueSyncRecord(tableName, String(id), object, true);
+      });
+    }
+  }
+}
+
+function queueSyncRecord(
+  entityType: string,
+  id: string,
+  payload: unknown,
+  deleted = false,
+) {
+  const timestamp = new Date().toISOString();
+  setTimeout(() => {
+    void db.syncRecords
+      .get(`${entityType}:${id}`)
+      .then((existing) =>
+        db.syncRecords.put({
+          key: `${entityType}:${id}`,
+          entityType,
+          id,
+          ownerId: existing?.ownerId ?? "",
+          payload,
+          createdAt: existing?.createdAt ?? timestamp,
+          updatedAt: timestamp,
+          deletedAt: deleted ? timestamp : undefined,
+          syncStatus: "pending",
+        }),
+      )
+      .then(() => window.dispatchEvent(new Event("productivity:sync-request")));
+  }, 0);
 }
 
 function quarterForDate(value: string) {

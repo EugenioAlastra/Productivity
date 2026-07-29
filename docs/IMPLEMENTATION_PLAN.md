@@ -14,14 +14,14 @@
 | 4 | Autenticación, notificaciones, Android y widget | Android/widget pendientes |
 | 5 | Cierre, evidencias e informe final | NO INICIADO |
 | R6 | Voz financiera múltiple y fecha universal | IMPLEMENTADO; validación local en curso |
-| R7 | Sincronización privada single-user | BLOQUEADO por proyecto y credenciales Supabase |
+| R7 | Sincronización privada single-user | IMPLEMENTADO LOCALMENTE; bloqueo de seguridad en configuración Auth |
 
 ## Bloque R6/R7
 
 - Voz: permiso y contexto seguro explícitos, estados iniciar/detener, errores visibles, segmentación múltiple, edición individual y confirmación atómica.
 - Fechas: representación visible centralizada `DD/MM/AAAA`, independiente del idioma y sin conversión UTC para valores de fecha.
 - Sincronización: contrato LWW, tombstones, IDs globales y migración idempotente probados; esquema remoto con RLS preparado.
-- Bloqueo: falta crear el proyecto Supabase, ejecutar `docs/backend/supabase.sql` y aportar URL/clave pública. No se afirma sincronización real hasta completar pruebas con dos dispositivos.
+- Proyecto, tablas y RLS verificados por API el 29/07/2026. Falta deshabilitar el registro público (`disable_signup` fue observado en `false`), ejecutar la migración de IDs de texto y completar la prueba autenticada con dos dispositivos.
 
 ## Orden del Checkpoint 1
 
@@ -38,9 +38,9 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 21 pruebas aprobadas.
+- `npm run test`: 31 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
-- `npm run test:e2e`: 12/12 aprobadas en Chromium, con perfiles móvil y escritorio.
+- `npm run test:e2e`: 21 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
 
 ## Bloque R2
 
