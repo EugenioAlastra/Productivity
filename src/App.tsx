@@ -45,7 +45,8 @@ import {
   quartersForYear,
 } from "./domain";
 import {
-  parseFinancialMovements,
+  analyzeFinancialMovements,
+  parseFinancialSpeech,
   type FinancialVoiceDraft,
 } from "./financeVoice";
 import { formatDisplayDate, parseDisplayDate } from "./dates";
@@ -199,6 +200,9 @@ const copy = {
       "Presioná Windows + H y dictá uno o varios movimientos.",
     dictationCorrection:
       "Podés escribir o corregir el texto antes de interpretarlo.",
+    unassociatedAmount:
+      "Detectamos un importe que todavía no pudimos asociar.",
+    addMissingMovement: "Agregar movimiento faltante",
     confirmAll: "Confirmar todos",
     confirm: "Confirmar",
     fixed: "Fijo",
@@ -344,6 +348,9 @@ const copy = {
       "Press Windows + H and dictate one or more transactions.",
     dictationCorrection:
       "You can type or correct the text before interpreting it.",
+    unassociatedAmount:
+      "We detected an amount that could not be associated yet.",
+    addMissingMovement: "Add missing transaction",
     confirmAll: "Confirm all",
     confirm: "Confirm",
     fixed: "Fixed",
@@ -2381,13 +2388,16 @@ function FinanceVoiceDialog({
   const [transcript, setTranscript] = useState("");
   const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>([]);
   const [preview, setPreview] = useState(false);
+  const [unassociatedAmounts, setUnassociatedAmounts] = useState(0);
   const isAndroid = /Android/i.test(navigator.userAgent);
   const interpret = () => {
+    const analysis = analyzeFinancialMovements(transcript, currency);
     setDrafts(
-      parseFinancialMovements(transcript, currency).map((draft) =>
+      analysis.drafts.map((draft) =>
         localizeFinancialDraft(draft, locale),
       ),
     );
+    setUnassociatedAmounts(analysis.unassociatedAmountCount);
     setPreview(true);
   };
   const save = async () => {
@@ -2453,6 +2463,11 @@ function FinanceVoiceDialog({
         ) : (
           <>
         <h3>{tx(locale, "preview")}</h3>
+        {unassociatedAmounts > 0 && (
+          <p className="field-error" role="alert">
+            {tx(locale, "unassociatedAmount")}
+          </p>
+        )}
         {drafts.map((draft, index) => (
           <section className="panel voice-draft" key={index}>
             <button
@@ -2554,6 +2569,23 @@ function FinanceVoiceDialog({
         </label>
           </section>
         ))}
+        {unassociatedAmounts > 0 && (
+          <button
+            className="ghost fit"
+            onClick={() => {
+              setDrafts((current) => [
+                ...current,
+                localizeFinancialDraft(
+                  parseFinancialSpeech("Gasté", currency),
+                  locale,
+                ),
+              ]);
+              setUnassociatedAmounts((current) => Math.max(0, current - 1));
+            }}
+          >
+            {tx(locale, "addMissingMovement")}
+          </button>
+        )}
         <footer>
           <button className="ghost" onClick={() => setPreview(false)}>
             {tx(locale, "backToText")}
@@ -2914,12 +2946,16 @@ function localizeFinancialDraft(
   const values = {
     es: {
       salary: "Sueldo",
+      gift: "Regalo u otros ingresos",
       sale: "Venta",
       food: "Alimentación",
       leisure: "Ocio",
       housing: "Vivienda",
       review: "Revisar",
       dinnerWithFriends: "Cena con amigos",
+      lunch: "Almuerzo",
+      breakfast: "Desayuno",
+      giftReceived: "Regalo recibido",
       dinner: "Cena",
       coffeeAndPastry: "Café y medialuna",
       coffee: "Café",
@@ -2930,12 +2966,16 @@ function localizeFinancialDraft(
     },
     en: {
       salary: "Salary",
+      gift: "Gift or other income",
       sale: "Sale",
       food: "Food",
       leisure: "Leisure",
       housing: "Housing",
       review: "Review",
       dinnerWithFriends: "Dinner with friends",
+      lunch: "Lunch",
+      breakfast: "Breakfast",
+      giftReceived: "Gift received",
       dinner: "Dinner",
       coffeeAndPastry: "Coffee and pastry",
       coffee: "Coffee",

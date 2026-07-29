@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzeFinancialMovements,
   parseFinancialMovements,
   parseFinancialSpeech,
 } from "./financeVoice";
@@ -121,5 +122,72 @@ describe("dictado financiero mediante texto", () => {
     expect(parseFinancialMovements("Compré ropa", "EUR", now)).toMatchObject([
       { type: "expense", currency: "EUR", amountMinor: undefined },
     ]);
+  });
+
+  it.each([
+    "Me entraron 50 mil pesos por salario, pero me gasté 30 mil pesos en el almuerzo. Lo bueno es que me regalaron 100 mil pesos.",
+    "Me entraron 50 mil por salario pero me gasté 30 mil en el almuerzo y me regalaron 100 mil.",
+    "Recibí 50.000 de sueldo. Pagué 30.000 por el almuerzo. Además, me dieron 100.000 de regalo.",
+    "Cobré cincuenta mil, gasté treinta mil en comida y recibí cien mil de regalo.",
+    "I received 50,000 from my salary, spent 30,000 on lunch, and received a 100,000 gift.",
+  ])("asocia tres anclas e importes sin reutilizarlos: %s", (text) => {
+    const analysis = analyzeFinancialMovements(text, "ARS", now);
+    expect(analysis.detectedAmountCount).toBe(3);
+    expect(analysis.unassociatedAmountCount).toBe(0);
+    expect(analysis.drafts).toMatchObject([
+      {
+        type: "income",
+        amountMinor: 5_000_000,
+        categoryName: "salary",
+        classification: "fixed",
+        description: "salary",
+      },
+      {
+        type: "expense",
+        amountMinor: 3_000_000,
+        categoryName: "food",
+        classification: "fixed",
+      },
+      {
+        type: "income",
+        amountMinor: 10_000_000,
+        categoryName: "gift",
+        classification: "occasional",
+        description: "giftReceived",
+      },
+    ]);
+    expect(
+      analysis.drafts.reduce(
+        (balance, draft) =>
+          balance +
+          (draft.type === "income" ? 1 : -1) * (draft.amountMinor ?? 0),
+        0,
+      ),
+    ).toBe(12_000_000);
+  });
+
+  it("conserva cuatro o más movimientos en orden", () => {
+    const drafts = parseFinancialMovements(
+      "Cobré 10 mil, pagué 2 mil, me regalaron 5 mil y compré comida por 3 mil",
+      "ARS",
+      now,
+    );
+    expect(drafts.map(({ type, amountMinor }) => [type, amountMinor])).toEqual([
+      ["income", 1_000_000],
+      ["expense", 200_000],
+      ["income", 500_000],
+      ["expense", 300_000],
+    ]);
+  });
+
+  it("advierte importes claros que no tienen un ancla financiera", () => {
+    const analysis = analyzeFinancialMovements(
+      "Gasté 10 mil en comida y además 20 mil en otra cosa",
+      "ARS",
+      now,
+    );
+    expect(analysis.drafts).toHaveLength(1);
+    expect(analysis.detectedAmountCount).toBe(2);
+    expect(analysis.unassociatedAmountCount).toBe(1);
   });
 });
