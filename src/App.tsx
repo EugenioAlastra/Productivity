@@ -36,7 +36,6 @@ import {
   equalWeights,
   expectedQuarterProgress,
   financialSummary,
-  generalProgressStatus,
   isHabitScheduled,
   isValidFinancialClassification,
   localDate,
@@ -684,7 +683,7 @@ function Nav({
 }) {
   return (
     <button
-      className={tab === current ? "active" : ""}
+      className={`nav-button${tab === current ? " active" : ""}`}
       onClick={() => onClick(tab)}
     >
       {icon}
@@ -728,9 +727,11 @@ function Today({
   const summary = financialSummary(monthly);
   const money = moneyFormatter(locale, profile.currency ?? "ARS");
   const activeAreaMetrics = areas
-    .map((area) => areaMetric(area, projects, quarter, new Date()))
+    .map((area) => ({
+      area,
+      ...areaMetric(area, projects, quarter, new Date()),
+    }))
     .filter((metric) => metric.total > 0);
-  const general = generalMetric(activeAreaMetrics);
   return (
     <>
       <header className="page-header compact-header">
@@ -834,42 +835,14 @@ function Today({
           </div>
         </section>
         <section className="panel overall-summary">
-          <MiniRing value={general?.actual} />
-          <div>
-            <h2>{tx(locale, "overall")}</h2>
-            {general ? (
-              <>
-                <strong className={general.status}>
-                  {generalLabel(general.status, locale)}
-                </strong>
-                <dl>
-                  <div>
-                    <dt>{tx(locale, "actual")}</dt>
-                    <dd>{percent(general.actual, locale)}</dd>
-                  </div>
-                  <div>
-                    <dt>{tx(locale, "expected")}</dt>
-                    <dd>{percent(general.expected, locale)}</dd>
-                  </div>
-                  <div>
-                    <dt>{tx(locale, "difference")}</dt>
-                    <dd>
-                      {signedPercent(general.actual - general.expected, locale)}
-                    </dd>
-                  </div>
-                </dl>
-                <small>{quarter.id}</small>
-              </>
-            ) : (
-              <p>{tx(locale, "noGoals")}</p>
-            )}
-            <button
-              className="text-button"
-              onClick={() => onNavigate("progress")}
-            >
-              {tx(locale, "viewProgress")}
-            </button>
-          </div>
+          <h2>{tx(locale, "overall")}</h2>
+          <Radar metrics={activeAreaMetrics} locale={locale} compact />
+          <button
+            className="text-button"
+            onClick={() => onNavigate("progress")}
+          >
+            {tx(locale, "viewProgress")}
+          </button>
         </section>
       </div>
     </>
@@ -2494,24 +2467,14 @@ function ProgressBar({ value, color }: { value: number; color: string }) {
     </div>
   );
 }
-function MiniRing({ value }: { value?: number }) {
-  return (
-    <div
-      className="mini-ring"
-      style={{
-        background: `conic-gradient(var(--accent) ${value ?? 0}%, var(--line) 0)`,
-      }}
-    >
-      <span>{value === undefined ? "—" : `${Math.round(value)}%`}</span>
-    </div>
-  );
-}
 function Radar({
   metrics,
   locale,
+  compact = false,
 }: {
   metrics: { area: Area; actual: number }[];
   locale: Locale;
+  compact?: boolean;
 }) {
   const size = Math.max(340, metrics.length * 50),
     center = size / 2,
@@ -2527,10 +2490,11 @@ function Radar({
     };
   });
   return (
-    <div className="radar-scroll">
+    <div className={`radar-scroll${compact ? " radar-compact" : ""}`}>
       <svg
         className="radar"
         viewBox={`0 0 ${size} ${size}`}
+        preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label={tx(locale, "progressByArea")}
       >
@@ -2626,20 +2590,6 @@ function ThemeButton({
   );
 }
 
-function generalMetric(metrics: { actual: number; expected: number }[]) {
-  if (!metrics.length) return undefined;
-  const actual =
-    metrics.reduce((sum, item) => sum + item.actual, 0) / metrics.length;
-  const expected =
-    metrics.reduce((sum, item) => sum + item.expected, 0) / metrics.length;
-  return { actual, expected, status: generalProgressStatus(actual, expected) };
-}
-function generalLabel(
-  status: "good" | "fair" | "poor" | "completed",
-  locale: Locale,
-) {
-  return tx(locale, status === "completed" ? "done" : status);
-}
 function areaMetric(
   area: Area,
   projects: Project[],

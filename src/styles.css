@@ -73,7 +73,10 @@ textarea { min-height: 130px; resize: vertical; }
 .sidebar nav { display: flex; flex-direction: column; gap: 5px; }
 .nav-button, .settings-link { border: 0; background: transparent; color: var(--muted); min-height: 46px; border-radius: 12px; padding: 0 13px; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; }
 .nav-button svg, .settings-link svg { width: 19px; }
-.nav-button.active { color: var(--text); background: color-mix(in srgb, var(--accent), transparent 84%); }
+.nav-button:hover { color: var(--text); background: color-mix(in srgb, var(--accent), transparent 92%); }
+.nav-button.active { color: var(--text); background: color-mix(in srgb, var(--accent), var(--surface) 72%); }
+.nav-button.active svg { color: var(--accent); }
+.sidebar > .nav-button { margin-top: auto; }
 .settings-link { margin-top: auto; }
 .workspace { padding: 42px clamp(24px, 5vw, 72px) 90px; max-width: 1400px; width: 100%; margin: 0 auto; }
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 30px; }
@@ -263,8 +266,8 @@ textarea { min-height: 130px; resize: vertical; }
 .more-menu { display: none; }
 .rating-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .rating-grid .panel { display: grid; gap: 10px; }
-.radar-scroll { overflow: auto; margin: 20px 0; }
-.radar { width: min(100%, 680px); min-width: 360px; display: block; margin: auto; }
+.radar-scroll { width: 100%; max-width: 920px; aspect-ratio: 1; overflow: hidden; margin: 20px auto; }
+.radar { width: 100%; height: 100%; display: block; margin: auto; }
 .radar circle, .radar line { fill: none; stroke: var(--border); }
 .radar polygon { fill: color-mix(in srgb, var(--accent), transparent 68%); stroke: var(--accent); stroke-width: 3; }
 .radar .radar-point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
@@ -398,14 +401,10 @@ html { font-size: 15px }
 .compact-metrics .metric strong { font-size: clamp(1rem, 2vw, 1.35rem); overflow-wrap: anywhere }
 .metric.positive strong { color: #62c995 }
 .metric.negative strong { color: #e2848c }
-.overall-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem }
-.overall-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .7rem 0 }
-.overall-summary dl div { display: grid; gap: .1rem }
-.overall-summary dt { color: var(--muted); font-size: .75rem }
-.overall-summary dd { margin: 0; font-weight: 700 }
-.mini-ring { width: 104px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; position: relative }
-.mini-ring::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--surface) }
-.mini-ring span { position: relative; font-weight: 800; font-size: 1.15rem }
+.overall-summary { display: grid; justify-items: start; gap: .35rem }
+.overall-summary h2 { margin: 0 }
+.radar-scroll.radar-compact { width: min(100%, 210px); margin: 0 auto }
+.radar-compact .radar text { font-size: 17px }
 .quarter-selector { display: grid; gap: .7rem; margin-bottom: 1rem }
 .quarter-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem }
 .quarter-strip button { display: grid; gap: .15rem; padding: .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: .18s ease }
@@ -423,7 +422,6 @@ html { font-size: 15px }
   .overall-summary { order: 3 }
   .quarter-strip { display: flex; overflow-x: auto; padding-bottom: .3rem }
   .quarter-strip button { flex: 0 0 135px }
-  .overall-summary dl { grid-template-columns: 1fr }
-  .mini-ring { width: 86px }
+  .radar-scroll:not(.radar-compact) { width: min(100%, calc(100vw - 1.6rem)) }
   .compact-ui .workspace { padding: .85rem .8rem 5.5rem }
 }

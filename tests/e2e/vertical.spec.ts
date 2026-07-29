@@ -101,7 +101,11 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
     .getByRole("button", { name: /Today|Hoy/ })
     .last()
     .click();
-  await expect(page.locator(".mini-ring")).toContainText("100%");
+  const todayWheel = page.locator(".overall-summary .radar");
+  await expect(todayWheel).toBeVisible();
+  await expect(page.locator(".overall-summary")).not.toContainText(
+    /Good|Bien|Actual progress|Progreso real|Expected progress|Progreso esperado|Difference|Diferencia|%/,
+  );
   await page
     .getByRole("button", {
       name: /View full progress|Ver progreso completo/,
@@ -112,20 +116,46 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
       name: /Progress by area|Progreso por áreas/,
     }),
   ).toBeVisible();
+  const progressWheel = page.locator(
+    ".radar-scroll:not(.radar-compact) .radar",
+  );
+  await expect(progressWheel).toBeVisible();
+  await expect(progressWheel.locator("text")).toContainText(["Estudios"]);
+  const wheelBox = await progressWheel.boundingBox();
+  const viewport = page.viewportSize();
+  expect(wheelBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(wheelBox!.width).toBeLessThanOrEqual(viewport!.width);
+  expect(Math.abs(wheelBox!.width - wheelBox!.height)).toBeLessThan(2);
 });
 
 test("idioma cambia inmediatamente y persiste", async ({ page, isMobile }) => {
   await onboard(page);
   await openMore(page, isMobile);
   await page.getByRole("button", { name: /Settings|Configuración/ }).click();
+  if (!isMobile) {
+    const sidebar = page.locator(".sidebar");
+    await expect(sidebar.locator(".nav-button.active")).toHaveCount(1);
+    const activeColors = await sidebar
+      .locator(".nav-button.active")
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [style.color, style.backgroundColor];
+      });
+    expect(activeColors[0]).not.toBe(activeColors[1]);
+  }
   await page.getByRole("button", { name: /Light|Claro/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  if (!isMobile)
+    await expect(page.locator(".sidebar .nav-button.active")).toHaveCount(1);
   await page.getByLabel(/Language|Idioma/).selectOption("es");
   await expect(
     page.getByRole("heading", { name: "Configuración" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Oscuro" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  if (!isMobile)
+    await expect(page.locator(".sidebar .nav-button.active")).toHaveCount(1);
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Objetivos" }).last(),
