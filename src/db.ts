@@ -191,6 +191,40 @@ class ProductivityDatabase extends Dexie {
             event.source ??= event.googleEventId ? "google" : "local";
           });
       });
+    this.version(6)
+      .stores({
+        projects:
+          "id, areaId, endDate, completed, completedAt, archived, *quarterIds",
+        tasks:
+          "id, areaId, projectId, quarterId, scheduledDate, dueDate, completed, source, [remoteAccount+remoteId], createdAt",
+        calendarEvents:
+          "id, startsAt, endsAt, source, googleEventId, [remoteAccount+googleEventId], updatedAt",
+      })
+      .upgrade(async (transaction) => {
+        const projects = await transaction.table("projects").toArray();
+        const groups = new Map<string, typeof projects>();
+        for (const project of projects) {
+          const quarterIds = project.quarterIds?.length
+            ? project.quarterIds
+            : [quarterForDate(project.endDate)];
+          for (const quarterId of quarterIds) {
+            const key = `${project.areaId}:${quarterId}`;
+            const group = groups.get(key) ?? [];
+            if (!project.archived) group.push(project);
+            groups.set(key, group);
+          }
+        }
+        for (const group of groups.values()) {
+          const weights = equalWeights(group.length);
+          await Promise.all(
+            group.map((project, index) =>
+              transaction
+                .table("projects")
+                .update(project.id, { weight: weights[index] }),
+            ),
+          );
+        }
+      });
   }
 }
 

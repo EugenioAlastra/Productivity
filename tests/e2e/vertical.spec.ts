@@ -1,107 +1,136 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from "@playwright/test";
 
-async function completeOnboarding(page: Page) {
-  await page.goto('/');
-  await page.getByLabel('Nombre o apodo').fill('Eugenio');
-  await page.getByRole('button', { name: /continuar/i }).click();
-  await page.getByPlaceholder(/Salud, Finanzas/i).fill('Estudios');
-  await page.getByRole('button', { name: /continuar/i }).click();
-  await page.getByLabel(/finalizar el trimestre/i).fill('Terminar el trimestre con todas las materias al día');
-  await page.getByLabel('Nombre').fill('Aprobar Termodinámica');
-  await page.getByLabel('Fecha límite').fill('2026-09-30');
-  await page.getByLabel('Resultado medible').fill('Aprobar tres evaluaciones');
-  await page.getByLabel('Criterio de cumplimiento').fill('Tres evaluaciones aprobadas');
-  await page.getByRole('button', { name: /continuar/i }).click();
-  await page.getByRole('button', { name: /continuar/i }).click();
-  await page.getByRole('button', { name: /continuar/i }).click();
-  await page.getByRole('button', { name: /entrar a Productivity/i }).click();
+async function onboard(page: Page) {
+  await page.goto("/");
+  await page.getByLabel(/Nombre o apodo|Name or nickname/).fill("Alex");
+  await page.getByLabel(/Primera área|First area/).fill("Estudios");
+  await page
+    .getByLabel(/Resultado final|Quarterly final/)
+    .fill("Cerrar el trimestre con avances concretos");
+  await page
+    .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
+    .click();
+  await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
 }
 
-test('onboarding trimestral conserva el recorrido', async ({ page }) => {
-  await completeOnboarding(page);
-  await expect(page.getByRole('heading', { name: /Buen día, Eugenio/i })).toBeVisible();
+async function openMore(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole("button", { name: /Más|More/ }).click();
+}
+
+test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
+  page,
+  isMobile,
+}) => {
+  await onboard(page);
+  await expect(
+    page.getByRole("button", {
+      name: /Tasks|Tareas|Calendar|Calendario|Google/,
+    }),
+  ).toHaveCount(0);
+  await openMore(page, isMobile);
+  await expect(
+    page.getByRole("button", { name: /Goals|Objetivos/ }).last(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Finance|Finanzas/ }),
+  ).toBeVisible();
+});
+
+test("Today completa y desmarca únicamente hábitos programados", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page.getByRole("button", { name: /Create habit|Crear hábito/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill("Leer");
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  const habit = page.getByRole("button", { name: /Leer/ });
+  await habit.click();
+  await expect(habit).toHaveClass(/done/);
+  await habit.click();
+  await expect(habit).not.toHaveClass(/done/);
+});
+
+test("Today registra finanzas manualmente y actualiza el mes", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
+    .click();
+  await page.getByLabel(/Importe|Amount/).fill("1250");
+  await page
+    .getByRole("button", { name: /Confirmar movimiento|Confirm transaction/ })
+    .click();
+  await expect(page.getByText(/1[.,]250/).first()).toBeVisible();
+});
+
+test("voz financiera conserva vista previa y exige confirmación", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Record by voice|Dictar movimiento/ })
+    .click();
+  await page
+    .getByLabel(/Transcript|Transcripción/)
+    .fill("Pagué 2000 pesos por un café");
+  await expect(page.getByLabel(/Amount|Importe/)).toHaveValue("2000");
+  await page.getByRole("button", { name: /Cancel|Cancelar/ }).click();
+  await expect(page.getByText(/1[.,]250/)).toHaveCount(0);
+});
+
+test("Goals usa selector trimestral y objetivos sin peso editable", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Goals|Objetivos/ })
+    .last()
+    .click();
+  await expect(page.locator(".quarter-strip button")).toHaveCount(4);
+  await page.locator(".area-card", { hasText: "Estudios" }).click();
+  await page.getByRole("button", { name: /Add goal|Añadir objetivo/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill("Aprobar examen");
+  await expect(page.getByLabel(/Peso|Weight/)).toHaveCount(0);
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page
+    .getByRole("button", { name: /Complete|Completar/, exact: true })
+    .click();
+  await expect(page.getByText("100%").first()).toBeVisible();
+  await page
+    .getByRole("button", { name: /Today|Hoy/ })
+    .last()
+    .click();
+  await expect(page.locator(".mini-ring")).toContainText("100%");
+  await page
+    .getByRole("button", {
+      name: /View full progress|Ver progreso completo/,
+    })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: /Progress by area|Progreso por áreas/,
+    }),
+  ).toBeVisible();
+});
+
+test("idioma cambia inmediatamente y persiste", async ({ page, isMobile }) => {
+  await onboard(page);
+  await openMore(page, isMobile);
+  await page.getByRole("button", { name: /Settings|Configuración/ }).click();
+  await page.getByRole("button", { name: /Light|Claro/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByLabel(/Language|Idioma/).selectOption("es");
+  await expect(
+    page.getByRole("heading", { name: "Configuración" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Oscuro" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
-  await expect(page.getByRole('heading', { name: /Buen día, Eugenio/i })).toBeVisible();
-});
-
-test('crea y archiva un área después del onboarding', async ({ page }) => {
-  await completeOnboarding(page);
-  await page.getByRole('button', { name: /Objetivos|Goals/ }).last().click();
-  await page.getByRole('button', { name: /Añadir área|Add area/i }).click();
-  await page.getByLabel('Nombre').fill('Salud');
-  await page.getByLabel(/Estado deseado/i).fill('Entrenar con constancia');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await page.locator('main .area-card', { hasText: 'Salud' }).click();
-  await expect(page.getByRole('heading', { name: 'Entrenar con constancia' })).toBeVisible();
-  await page.getByRole('button', { name: /Editar área|Edit area/i }).click();
-  await page.getByRole('button', { name: /Archivar/i }).click();
-  await expect(page.locator('main .area-card', { hasText: 'Salud' })).toHaveCount(0);
-});
-
-test('navegación responsive elimina Salud y conserva Finanzas', async ({ page, isMobile }) => {
-  await completeOnboarding(page);
-  await page.getByRole('button', { name: /Tareas|Tasks/ }).last().click();
-  await expect(page.getByRole('heading', { name: /Tareas|Tasks/ })).toBeVisible();
-  if (isMobile) {
-    await page.getByRole('button', { name: /Más|More/ }).click();
-    await expect(page.getByRole('button', { name: 'Salud', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: /Finanzas|Finance/ }).click();
-  } else {
-    await expect(page.getByRole('button', { name: 'Salud', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: /Finanzas|Finance/ }).click();
-  }
-  await expect(page.getByRole('heading', { name: 'Finanzas' })).toBeVisible();
-  await page.getByRole('button', { name: 'Registrar por voz' }).click();
-  await page.getByLabel('Transcripción').fill('Pagué 2.000 pesos por un café');
-  await expect(page.getByLabel('Importe')).toHaveValue('2000');
-  await page.getByRole('button', { name: 'Cancelar' }).click();
-});
-
-test('selector mensual de la rueda navega con teclado y bloquea el futuro', async ({ page, isMobile }) => {
-  await completeOnboarding(page);
-  if (isMobile) {
-    await page.getByRole('button', { name: /Más|More/ }).click();
-    await page.getByRole('button', { name: /Progreso|Progress/ }).click();
-  } else {
-    await page.getByRole('button', { name: /Progreso|Progress/ }).click();
-  }
-  await page.getByRole('button', { name: /Progreso por áreas|Progress by area/ }).click();
-  const selected = page.locator('.month-strip [aria-current="date"]');
-  await expect(selected).toHaveCount(1);
-  const currentLabel = await selected.textContent();
-  await selected.press('ArrowLeft');
-  await expect(page.locator('.month-strip [aria-current="date"]')).not.toHaveText(currentLabel ?? '');
-  await expect(page.getByRole('button', { name: /Año siguiente|Next year/ })).toBeDisabled();
-});
-
-test('objetivos ponderados actualizan el progreso automático', async ({ page, isMobile }) => {
-  await completeOnboarding(page);
-  await page.getByRole('button', { name: /Objetivos|Goals/ }).last().click();
-  await page.locator('main .area-card', { hasText: 'Estudios' }).click();
-  await expect(page.getByText(/OBJETIVO|GOAL/)).toBeVisible();
-  await page.getByRole('button', { name: /Completar|Complete/, exact: true }).click();
-  await expect(page.getByText(/100%/).first()).toBeVisible();
-  if (isMobile) {
-    await page.getByRole('button', { name: /Más|More/ }).click();
-    await page.getByRole('button', { name: /Progreso|Progress/ }).click();
-  } else {
-    await page.getByRole('button', { name: /Progreso|Progress/ }).click();
-  }
-  await expect(page.getByText(/10\/10/)).toBeVisible();
-});
-
-test('el idioma cambia y persiste en la navegación principal', async ({ page, isMobile }) => {
-  await completeOnboarding(page);
-  if (isMobile) {
-    await page.getByRole('button', { name: /Más|More/ }).click();
-    await page.getByRole('button', { name: /Configuración|Settings/ }).click();
-  } else {
-    await page.getByRole('button', { name: /Configuración|Settings/ }).click();
-  }
-  await page.getByLabel(/Idioma|Language/).selectOption('en');
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Tasks' }).last()).toBeVisible();
-  if (isMobile) await page.getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('button', { name: 'Finance' })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Objetivos" }).last(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Calendar|Calendario|Tasks|Tareas|Google/),
+  ).toHaveCount(0);
 });

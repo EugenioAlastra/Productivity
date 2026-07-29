@@ -9,6 +9,7 @@ import {
   equalWeights,
   expectedQuarterProgress,
   financialSummary,
+  generalProgressStatus,
   objectiveProgress,
   inferLegacyClassification,
   isValidFinancialClassification,
@@ -189,7 +190,7 @@ describe("planificación trimestral", () => {
     ).toBe(0);
   });
 
-  it("suma únicamente pesos completados y aplica tolerancia temporal", () => {
+  it("da el mismo peso a todos los objetivos activos", () => {
     const projects = [
       project({
         id: "a",
@@ -199,9 +200,16 @@ describe("planificación trimestral", () => {
       }),
       project({ id: "b", weight: 60 }),
     ];
-    expect(areaProgress("health", projects, [])).toBe(40);
-    expect(areaStatus("health", projects, [], 50)).toBe("at-risk");
-    expect(areaStatus("health", projects, [], 44)).toBe("on-track");
+    expect(areaProgress("health", projects, [])).toBe(50);
+    expect(areaStatus("health", projects, [], 50)).toBe("on-track");
+    expect(areaStatus("health", projects, [], 44)).toBe("ahead");
+  });
+
+  it("clasifica el estado general con umbrales 5 y 20", () => {
+    expect(generalProgressStatus(100, 100)).toBe("completed");
+    expect(generalProgressStatus(45, 50)).toBe("good");
+    expect(generalProgressStatus(30, 50)).toBe("fair");
+    expect(generalProgressStatus(29, 50)).toBe("poor");
   });
 
   it("redistribuye pesos con suma exacta de 100", () => {

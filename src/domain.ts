@@ -427,6 +427,16 @@ export function completionRate(tasks: Task[]) {
 }
 
 export const AREA_STATUS_TOLERANCE = 5;
+export const GENERAL_PROGRESS_FAIR_GAP = 5;
+export const GENERAL_PROGRESS_POOR_GAP = 20;
+
+export function generalProgressStatus(actual: number, expected: number) {
+  if (actual >= 100) return "completed" as const;
+  const gap = expected - actual;
+  if (gap <= GENERAL_PROGRESS_FAIR_GAP) return "good" as const;
+  if (gap <= GENERAL_PROGRESS_POOR_GAP) return "fair" as const;
+  return "poor" as const;
+}
 
 export function equalWeights(count: number) {
   if (count <= 0) return [];
@@ -464,15 +474,10 @@ export function areaProgress(
   void tasks;
   const related = projects.filter((project) => project.areaId === areaId);
   if (!related.length) return 0;
-  const fallback = equalWeights(related.length);
-  return related.reduce(
-    (sum, project, index) =>
-      sum +
-      (objectiveProgress(project, [], cutoff) === 100
-        ? (project.weight ?? fallback[index])
-        : 0),
-    0,
-  );
+  const completed = related.filter(
+    (project) => objectiveProgress(project, [], cutoff) === 100,
+  ).length;
+  return (completed / related.length) * 100;
 }
 
 export function expectedQuarterProgress(

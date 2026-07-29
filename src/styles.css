@@ -361,3 +361,69 @@ textarea { min-height: 130px; resize: vertical; }
 .roadmap-item.overdue .roadmap-card { border-color:#d66d75 }
 .source-badge { display:inline-flex; margin-left:.5rem; padding:.15rem .45rem; border:1px solid #5b9cf6; border-radius:999px; color:#8dbaff }
 .progress-area-card { display:grid; gap:.55rem }
+
+/* R5: escala compacta y coherente */
+html { font-size: 15px }
+.compact-ui { --compact-gap: clamp(.75rem, 1.3vw, 1.1rem) }
+.compact-ui .workspace { padding: clamp(1rem, 2vw, 2rem); gap: var(--compact-gap) }
+.compact-ui .page-header { margin-bottom: 1.1rem; gap: 1rem }
+.compact-ui .page-header h1,
+.compact-ui .area-hero h1 { font-size: clamp(1.75rem, 3.2vw, 2.45rem); line-height: 1.08 }
+.compact-ui h2 { font-size: clamp(1.05rem, 1.7vw, 1.3rem) }
+.compact-ui h3 { font-size: 1rem }
+.compact-ui p, .compact-ui label, .compact-ui button, .compact-ui input,
+.compact-ui select, .compact-ui textarea { font-size: .92rem }
+.compact-ui small, .compact-ui .eyebrow, .compact-ui .card-kicker { font-size: .78rem }
+.compact-ui .panel, .compact-ui .area-card, .compact-ui .roadmap-card,
+.compact-ui .settings-grid > section { padding: clamp(.9rem, 1.5vw, 1.25rem); border-radius: 14px; min-height: 0 }
+.compact-ui button, .compact-ui input, .compact-ui select { min-height: 38px }
+.compact-ui textarea { min-height: 76px }
+.compact-ui .primary, .compact-ui .ghost { padding: .55rem .8rem }
+.compact-ui svg { width: 19px; height: 19px }
+.compact-ui .sidebar { padding: 1rem .75rem }
+.compact-ui .sidebar nav { gap: .2rem }
+.compact-ui .sidebar nav button { padding: .55rem .7rem }
+.compact-cards, .compact-ui .settings-grid, .compact-ui .rating-grid { gap: .85rem }
+.compact-hero { padding: clamp(1rem, 2vw, 1.6rem); min-height: 0 }
+.compact-setup { max-width: 720px; padding: 1.25rem }
+.today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .9rem }
+.today-habits { grid-row: span 2 }
+.habit-today-group + .habit-today-group { margin-top: .8rem }
+.habit-today-group h3 { margin: .2rem 0 .35rem; color: var(--muted) }
+.habit-quick { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .45rem .2rem; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line) }
+.habit-quick > span:last-child { display: grid; gap: .05rem }
+.habit-quick.done strong { text-decoration: line-through; opacity: .65 }
+.compact-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem }
+.compact-metrics .metric { padding: .7rem; min-width: 0 }
+.compact-metrics .metric strong { font-size: clamp(1rem, 2vw, 1.35rem); overflow-wrap: anywhere }
+.metric.positive strong { color: #62c995 }
+.metric.negative strong { color: #e2848c }
+.overall-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem }
+.overall-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .7rem 0 }
+.overall-summary dl div { display: grid; gap: .1rem }
+.overall-summary dt { color: var(--muted); font-size: .75rem }
+.overall-summary dd { margin: 0; font-weight: 700 }
+.mini-ring { width: 104px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; position: relative }
+.mini-ring::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--surface) }
+.mini-ring span { position: relative; font-weight: 800; font-size: 1.15rem }
+.quarter-selector { display: grid; gap: .7rem; margin-bottom: 1rem }
+.quarter-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem }
+.quarter-strip button { display: grid; gap: .15rem; padding: .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: .18s ease }
+.quarter-strip button[aria-current="date"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)) }
+.quarter-strip small { white-space: normal }
+.field-error { color: #e2848c; font-size: .82rem }
+.modal { width:min(560px,100%); max-height:calc(100vh - 2rem); overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:clamp(1rem,2vw,1.4rem); box-shadow:var(--shadow) }
+.modal > form,.modal > .import-dialog { display:grid; gap:.8rem }
+.modal footer { position:sticky; bottom:-1.4rem; background:var(--surface); padding:.8rem 0; display:flex; flex-wrap:wrap; gap:.55rem }
+@media (max-width: 760px) {
+  html { font-size: 14px }
+  .today-summary-grid { grid-template-columns: minmax(0, 1fr) }
+  .today-habits { grid-row: auto }
+  .finance-summary { order: 2 }
+  .overall-summary { order: 3 }
+  .quarter-strip { display: flex; overflow-x: auto; padding-bottom: .3rem }
+  .quarter-strip button { flex: 0 0 135px }
+  .overall-summary dl { grid-template-columns: 1fr }
+  .mini-ring { width: 86px }
+  .compact-ui .workspace { padding: .85rem .8rem 5.5rem }
+}

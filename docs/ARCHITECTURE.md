@@ -10,7 +10,7 @@ Aplicación modular React + TypeScript construida con Vite. La misma interfaz fu
 2. `application`: casos de uso y confirmaciones.
 3. `ui`: rutas, componentes, temas e internacionalización.
 4. `infrastructure/local`: IndexedDB, cola offline y migraciones.
-5. `integrations`: contratos y adaptadores de autenticación, Google Calendar, documentos, voz, notificaciones y analítica.
+5. `integrations`: contratos de autenticación, voz financiera, notificaciones y analítica.
 6. `native/android`: contenedor y widget, sin duplicar dominio.
 
 ## Persistencia y offline
@@ -23,5 +23,4 @@ Interpretar, sugerir y aplicar son casos de uso distintos. Un resultado importad
 
 ## Estrategia de salida
 
-El dominio no depende de React, Dexie, Capacitor ni proveedores. Persistencia, IA, calendarios y voz pueden sustituirse sin reescribir las reglas centrales.
-
+El dominio no depende de React, Dexie, Capacitor ni proveedores. Persistencia y voz pueden sustituirse sin reescribir las reglas centrales. Las tablas retiradas permanecen aisladas en persistencia.

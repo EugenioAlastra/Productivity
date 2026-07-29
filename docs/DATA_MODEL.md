@@ -7,18 +7,17 @@
 
 ## Organización
 
-- `Area` → resultado trimestral → `Project` (Objetivo/Goal) → `Task` y `Habit`.
-- Los niveles son opcionales y una tarea puede ser independiente.
-- `InternalEvent`, `Calendar`, `ExternalEventLink` modelan eventos sin confundirlos con bloques flexibles.
+- `Area` → resultado trimestral → `Project` (Objetivo/Goal) → `Habit`.
+- Tasks y Calendar ya no forman parte del producto activo.
 - `AreaQuarterPlan` conserva el estado deseado de un área por trimestre.
 - `Milestone` se conserva sólo como tabla histórica de compatibilidad; Dexie v5 lo convierte en objetivo con el mismo ID.
-- `Task.scheduledDate` y `Task.scheduledTime` representan ejecución; `dueDate` conserva el límite.
 - Proyectos multitrimestrales usan `quarterIds`.
 
 ## Progreso por áreas
 
 - El nivel de 0 a 10 es `progresoPonderado / 10`; no admite entrada subjetiva.
-- `Project.weight`, `completedAt`, `endDate` y `originalEndDate` sostienen cálculo e historial.
+- `completedAt`, `endDate` y `originalEndDate` sostienen cálculo e historial.
+- Cada objetivo activo pesa `100 / cantidad de objetivos activos`; `weight` queda como campo derivado de compatibilidad.
 - `MonthlyLifeReview` y `MonthlyAreaRating` se conservan para snapshots históricos anteriores y compatibilidad; la interfaz no permite editarlos.
 - `AreaProgressSnapshot` consolida progreso real/esperado, estado y conteos mensuales para que ediciones o eliminaciones posteriores no reescriban meses ya observados.
 
@@ -51,6 +50,13 @@
 - Conserva movimientos, evaluaciones, áreas, relaciones y todas las tablas históricas de Salud.
 
 ## Ejecución
+
+## Migración v6
+
+- Conserva íntegramente `tasks` y `calendarEvents`, incluidos IDs y vínculos históricos.
+- Ninguna de esas tablas se consulta desde la interfaz ni se incluye en la exportación activa.
+- Redistribuye `weight` por igual entre objetivos activos de área y trimestre.
+- No modifica `completedAt`, snapshots mensuales ni onboarding.
 
 ## Migración v5
 

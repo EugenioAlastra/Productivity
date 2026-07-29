@@ -3,14 +3,15 @@
 | Checkpoint | Alcance | Estado |
 |---|---|---|
 | 0 | Arquitectura, requisitos, datos, riesgos y ADR | VERIFICADO |
-| R1 | Rediseño trimestral: áreas, objetivos, hábitos, calendario y progreso | IMPLEMENTADO |
-| R2 | Tareas globales, planificación anual, rueda de la vida y Finanzas | IMPLEMENTADO EN PRUEBA |
+| R1 | Rediseño trimestral: áreas, objetivos, hábitos y progreso | IMPLEMENTADO |
+| R2 | Planificación anual, rueda de la vida y Finanzas | IMPLEMENTADO EN PRUEBA |
 | R3 | Retiro seguro de Salud, finanzas por voz, áreas seguras y selector mensual | VERIFICADO |
 | R4 | Progreso objetivo, roadmap unificado, i18n reactiva y Google entrante | VERIFICADO LOCALMENTE |
+| R5 | Producto simplificado sin Tasks/Calendar, Today resumen y UI compacta | VERIFICADO LOCALMENTE |
 | 1 | Recorrido vertical local, offline y persistente | EN CURSO |
-| 2 | PDF, imágenes y voz experimentales | VERIFICADO LOCALMENTE |
+| 2 | Voz financiera experimental | VERIFICADO LOCALMENTE |
 | 3 | Privacidad, accesibilidad, errores y endurecimiento | NO INICIADO |
-| 4 | Google, autenticación, notificaciones, Android y widget | GOOGLE CALENDAR ENDURECIDO LOCALMENTE; validación real, Android/widget pendientes |
+| 4 | Autenticación, notificaciones, Android y widget | Android/widget pendientes |
 | 5 | Cierre, evidencias e informe final | NO INICIADO |
 
 ## Orden del Checkpoint 1
@@ -28,7 +29,7 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 27 pruebas aprobadas.
+- `npm run test`: 21 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
 - `npm run test:e2e`: 12/12 aprobadas en Chromium, con perfiles móvil y escritorio.
 
@@ -55,3 +56,12 @@
 - Hitos se migran a objetivos conservando IDs y dejan de aparecer como concepto independiente.
 - Google Calendar y Google Tasks usan scopes de lectura; los registros remotos son de solo lectura.
 - Dexie v5 añade pesos, fechas reales, origen e identidad remota sin reiniciar onboarding.
+
+## Bloque R5
+
+- Tasks, Calendar, Google e importación de cronogramas fueron retirados de navegación, onboarding, Settings y bundle funcional.
+- Dexie v6 conserva las tablas históricas de tareas y eventos sin exponerlas ni exportarlas como producto activo.
+- Today contiene exclusivamente hábitos programados, finanzas del mes y progreso general trimestral.
+- Los objetivos activos tienen peso igual automático; sólo nombre y fecha son obligatorios.
+- Goals usa selector trimestral visual y roadmap sin tareas ni hitos separados.
+- La escala compacta y el diccionario bilingüe cubren todo el alcance visible restante.
