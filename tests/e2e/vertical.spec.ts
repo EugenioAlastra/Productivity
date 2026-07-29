@@ -376,6 +376,51 @@ test("dictado financiero interpreta texto y exige confirmación", async ({
   await expect(page.getByText(/90[.,]000/)).toHaveCount(0);
 });
 
+test("dictado financiero muestra, edita y guarda diez movimientos", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Dictate transactions|Dictar movimientos/ })
+    .click();
+  await page
+    .getByLabel(/Dictated or typed text|Texto dictado o escrito/)
+    .fill(
+      [
+        "Recibí 10 mil de salario",
+        "gasté 1 mil en comida",
+        "me regalaron 2 mil",
+        "pagué 3 mil en combustible",
+        "vendí algo por 4 mil",
+        "compré café por 5 mil",
+        "me depositaron 6 mil",
+        "aboné 7 mil en comida",
+        "gané 8 mil",
+        "desembolsé 9 mil en ropa",
+      ].join("; "),
+    );
+  await page
+    .getByRole("button", {
+      name: /Interpret transactions|Interpretar movimientos/,
+    })
+    .click();
+  await expect(
+    page.getByText(/10 (transactions detected|movimientos detectados)/),
+  ).toBeVisible();
+  const amounts = page.getByLabel(/Amount|Importe/);
+  await expect(amounts).toHaveCount(10);
+  await amounts.nth(5).fill("5500");
+  await expect(amounts).toHaveCount(10);
+  await page
+    .getByRole("button", { name: /Confirm all|Confirmar todos/ })
+    .click();
+  await page
+    .getByRole("button", { name: /Finance|Finanzas/ })
+    .last()
+    .click();
+  await expect(page.locator(".stat-row")).toHaveCount(10);
+});
+
 test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   page,
 }) => {

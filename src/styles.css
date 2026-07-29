@@ -397,6 +397,7 @@ html { font-size: 15px }
 .sync-indicator.pending,.sync-indicator.syncing { color:var(--accent) }
 .sync-error { display:block; margin:-.55rem .25rem .8rem; color:#e2848c; overflow-wrap:anywhere }
 .dictation-input { min-height: 180px }
+.voice-preview-list { display:grid; gap:.8rem; max-height:min(58vh,620px); overflow-y:auto; padding-right:.25rem }
 .today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 42fr 58fr; height: clamp(620px, calc(100vh - 12rem), 760px); gap: .9rem }
 .today-habits { grid-row: span 2 }
 .habit-today-group + .habit-today-group { margin-top: .8rem }

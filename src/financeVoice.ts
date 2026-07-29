@@ -5,6 +5,7 @@ import {
 } from "./domain";
 
 export interface FinancialVoiceDraft {
+  draftId: string;
   type: FinancialTransaction["type"];
   classification?: FinancialClassification;
   amountMinor?: number;
@@ -25,14 +26,17 @@ const ANY_ACTION = `(?:${EXPENSE_ACTION}|${INCOME_ACTION})`;
 
 export interface FinancialMovementAnalysis {
   drafts: FinancialVoiceDraft[];
+  detectedAnchorCount: number;
   detectedAmountCount: number;
   unassociatedAmountCount: number;
+  unassociatedFragments: string[];
 }
 
 export function parseFinancialSpeech(
   transcript: string,
   defaultCurrency: string,
   now = new Date(),
+  draftId = "draft-0",
 ): FinancialVoiceDraft {
   const original = transcript.trim();
   const text = normalize(original);
@@ -47,6 +51,7 @@ export function parseFinancialSpeech(
     );
   const categoryName = inferCategory(text, type);
   return {
+    draftId,
     type,
     classification: inferClassification(text, type, recurring),
     amountMinor: parseAmountMinor(text),
@@ -75,19 +80,39 @@ export function analyzeFinancialMovements(
   now = new Date(),
 ): FinancialMovementAnalysis {
   const segments = splitFinancialMovements(transcript);
-  const drafts = segments.map((segment) =>
-    parseFinancialSpeech(segment, defaultCurrency, now),
+  const drafts = segments.map((segment, index) =>
+    parseFinancialSpeech(
+      segment,
+      defaultCurrency,
+      now,
+      createDraftId(index, segment),
+    ),
   );
-  const detectedAmountCount = findAmounts(normalize(transcript)).length;
-  const associatedAmountCount = drafts.filter(
-    (draft) => draft.amountMinor !== undefined,
-  ).length;
+  const anchors = findAnchors(transcript);
+  const amounts = findAmounts(normalize(transcript));
+  const usedAnchors = new Set<number>();
+  const unassociated = amounts.filter((amount) => {
+    let anchorIndex = -1;
+    for (let index = 0; index < anchors.length; index++) {
+      if ((anchors[index].index ?? 0) <= amount.index) anchorIndex = index;
+      else break;
+    }
+    if (anchorIndex < 0 || usedAnchors.has(anchorIndex)) return true;
+    usedAnchors.add(anchorIndex);
+    return false;
+  });
   return {
     drafts,
-    detectedAmountCount,
-    unassociatedAmountCount: Math.max(
-      0,
-      detectedAmountCount - associatedAmountCount,
+    detectedAnchorCount: anchors.length,
+    detectedAmountCount: amounts.length,
+    unassociatedAmountCount: unassociated.length,
+    unassociatedFragments: unassociated.map((amount) =>
+      transcript
+        .slice(
+          Math.max(0, amount.index - 24),
+          Math.min(transcript.length, amount.index + amount.length + 24),
+        )
+        .trim(),
     ),
   };
 }
@@ -95,7 +120,7 @@ export function analyzeFinancialMovements(
 export function splitFinancialMovements(transcript: string): string[] {
   const normalized = transcript.trim();
   if (!normalized) return [];
-  const anchors = [...normalized.matchAll(new RegExp(ANY_ACTION, "giu"))];
+  const anchors = findAnchors(normalized);
   return anchors.map((anchor, index) => {
     const start = anchor.index ?? 0;
     const end = anchors[index + 1]?.index ?? normalized.length;
@@ -104,6 +129,17 @@ export function splitFinancialMovements(transcript: string): string[] {
       .trim()
       .replace(/^[,.;:\s]+|[,.;:\s]+$/g, "");
   });
+}
+
+function findAnchors(text: string) {
+  return [...text.matchAll(new RegExp(ANY_ACTION, "giu"))];
+}
+
+function createDraftId(index: number, segment: string) {
+  let hash = 2166136261;
+  for (const character of segment)
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  return `draft-${index}-${(hash >>> 0).toString(16)}`;
 }
 
 function normalize(value: string) {
@@ -132,6 +168,7 @@ function parseAmountMinor(text: string) {
 
 interface DetectedAmount {
   index: number;
+  length: number;
   numeric?: string;
   multiplier?: string;
   cents?: string;
@@ -145,6 +182,7 @@ function findAmounts(text: string): DetectedAmount[] {
   for (const match of text.matchAll(numericPattern))
     amounts.push({
       index: match.index ?? 0,
+      length: match[0].length,
       numeric: match[1],
       multiplier: match[2],
       cents: match[3],
@@ -167,7 +205,11 @@ function findAmounts(text: string): DetectedAmount[] {
             amount.index + 20 > (match.index ?? 0),
         )
       )
-        amounts.push({ index: match.index ?? 0, wordValue });
+        amounts.push({
+          index: match.index ?? 0,
+          length: match[0].length,
+          wordValue,
+        });
   return amounts.sort((a, b) => a.index - b.index);
 }
 

@@ -203,6 +203,8 @@ const copy = {
     unassociatedAmount:
       "Detectamos un importe que todavía no pudimos asociar.",
     addMissingMovement: "Agregar movimiento faltante",
+    movementsDetected: "movimientos detectados",
+    interpretationCounts: "Anclas / importes / movimientos",
     confirmAll: "Confirmar todos",
     confirm: "Confirmar",
     fixed: "Fijo",
@@ -351,6 +353,8 @@ const copy = {
     unassociatedAmount:
       "We detected an amount that could not be associated yet.",
     addMissingMovement: "Add missing transaction",
+    movementsDetected: "transactions detected",
+    interpretationCounts: "Anchors / amounts / transactions",
     confirmAll: "Confirm all",
     confirm: "Confirm",
     fixed: "Fixed",
@@ -2389,6 +2393,13 @@ function FinanceVoiceDialog({
   const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>([]);
   const [preview, setPreview] = useState(false);
   const [unassociatedAmounts, setUnassociatedAmounts] = useState(0);
+  const [unassociatedFragments, setUnassociatedFragments] = useState<string[]>(
+    [],
+  );
+  const [analysisCounts, setAnalysisCounts] = useState({
+    anchors: 0,
+    amounts: 0,
+  });
   const isAndroid = /Android/i.test(navigator.userAgent);
   const interpret = () => {
     const analysis = analyzeFinancialMovements(transcript, currency);
@@ -2398,6 +2409,11 @@ function FinanceVoiceDialog({
       ),
     );
     setUnassociatedAmounts(analysis.unassociatedAmountCount);
+    setUnassociatedFragments(analysis.unassociatedFragments);
+    setAnalysisCounts({
+      anchors: analysis.detectedAnchorCount,
+      amounts: analysis.detectedAmountCount,
+    });
     setPreview(true);
   };
   const save = async () => {
@@ -2422,10 +2438,10 @@ function FinanceVoiceDialog({
     });
     onClose();
   };
-  const update = (index: number, patch: Partial<FinancialVoiceDraft>) =>
+  const update = (draftId: string, patch: Partial<FinancialVoiceDraft>) =>
     setDrafts((current) =>
-      current.map((draft, draftIndex) =>
-        draftIndex === index ? { ...draft, ...patch } : draft,
+      current.map((draft) =>
+        draft.draftId === draftId ? { ...draft, ...patch } : draft,
       ),
     );
   return (
@@ -2463,18 +2479,34 @@ function FinanceVoiceDialog({
         ) : (
           <>
         <h3>{tx(locale, "preview")}</h3>
+        <p>
+          <strong>
+            {drafts.length} {tx(locale, "movementsDetected")}
+          </strong>
+          <br />
+          <small>
+            {tx(locale, "interpretationCounts")}: {analysisCounts.anchors} /{" "}
+            {analysisCounts.amounts} / {drafts.length}
+          </small>
+        </p>
         {unassociatedAmounts > 0 && (
-          <p className="field-error" role="alert">
-            {tx(locale, "unassociatedAmount")}
-          </p>
+          <div className="field-error" role="alert">
+            <p>{tx(locale, "unassociatedAmount")}</p>
+            {unassociatedFragments.map((fragment) => (
+              <blockquote key={fragment}>{fragment}</blockquote>
+            ))}
+          </div>
         )}
+        <div className="voice-preview-list">
         {drafts.map((draft, index) => (
-          <section className="panel voice-draft" key={index}>
+          <section className="panel voice-draft" key={draft.draftId}>
             <button
               className="danger-button"
               aria-label={`${tx(locale, "remove")} ${index + 1}`}
               onClick={() =>
-                setDrafts((current) => current.filter((_, item) => item !== index))
+                setDrafts((current) =>
+                  current.filter((item) => item.draftId !== draft.draftId),
+                )
               }
             >
               {tx(locale, "remove")}
@@ -2484,7 +2516,7 @@ function FinanceVoiceDialog({
           <select
             value={draft.type}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 type: event.target.value as "income" | "expense",
                 classification: undefined,
               })
@@ -2501,7 +2533,7 @@ function FinanceVoiceDialog({
             type="number"
             value={draft.amountMinor ? draft.amountMinor / 100 : ""}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 amountMinor:
                   Math.round(Number(event.target.value) * 100) || undefined,
               })
@@ -2511,14 +2543,14 @@ function FinanceVoiceDialog({
         </label>
         <label>
           {tx(locale, "date")}
-          <DateInput value={draft.date} onChange={(date) => update(index, { date })} />
+          <DateInput value={draft.date} onChange={(date) => update(draft.draftId, { date })} />
         </label>
         <label>
           {tx(locale, "category")}
           <input
             value={draft.categoryName ?? ""}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 categoryName: event.target.value,
               })
             }
@@ -2529,7 +2561,7 @@ function FinanceVoiceDialog({
           <select
             value={draft.classification ?? ""}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 classification:
                   (event.target.value as FinancialClassification) || undefined,
               })
@@ -2550,7 +2582,7 @@ function FinanceVoiceDialog({
           <input
             value={draft.description ?? ""}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 description: event.target.value,
               })
             }
@@ -2561,7 +2593,7 @@ function FinanceVoiceDialog({
           <input
             value={draft.paymentMethod ?? ""}
             onChange={(event) =>
-              update(index, {
+              update(draft.draftId, {
                 paymentMethod: event.target.value,
               })
             }
@@ -2569,6 +2601,7 @@ function FinanceVoiceDialog({
         </label>
           </section>
         ))}
+        </div>
         {unassociatedAmounts > 0 && (
           <button
             className="ghost fit"
@@ -2576,11 +2609,15 @@ function FinanceVoiceDialog({
               setDrafts((current) => [
                 ...current,
                 localizeFinancialDraft(
-                  parseFinancialSpeech("Gasté", currency),
+                  {
+                    ...parseFinancialSpeech("Gasté", currency),
+                    draftId: `manual-${createId()}`,
+                  },
                   locale,
                 ),
               ]);
               setUnassociatedAmounts((current) => Math.max(0, current - 1));
+              setUnassociatedFragments((current) => current.slice(1));
             }}
           >
             {tx(locale, "addMissingMovement")}

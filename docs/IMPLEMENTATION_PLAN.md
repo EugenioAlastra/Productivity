@@ -21,6 +21,7 @@
 - Corrección de regresión: los IDs locales históricos se transforman en UUID remotos deterministas, por lo que la cola funciona aunque la columna remota siga siendo `uuid`.
 - Dictado financiero: campo de texto con instrucciones para Gboard y Windows + H; no utiliza APIs de micrófono del navegador. Parser bilingüe y vista previa múltiple verificados.
 - Parser financiero: segmentación por posiciones de anclas financieras, importes asociados por segmento y advertencia cuando un importe queda huérfano.
+- Vista previa financiera dinámica: IDs temporales estables, recuentos de integridad, fragmentos pendientes y scroll verificados con diez movimientos.
 - Voz: permiso y contexto seguro explícitos, estados iniciar/detener, errores visibles, segmentación múltiple, edición individual y confirmación atómica.
 - Fechas: representación visible centralizada `DD/MM/AAAA`, independiente del idioma y sin conversión UTC para valores de fecha.
 - Sincronización: contrato LWW, tombstones, IDs globales y migración idempotente probados; esquema remoto con RLS preparado.
@@ -41,9 +42,9 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 53 pruebas aprobadas.
+- `npm run test`: 58 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
-- `npm run test:e2e`: 21 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
+- `npm run test:e2e`: 23 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
 
 ## Bloque R2
 

@@ -190,4 +190,62 @@ describe("dictado financiero mediante texto", () => {
     expect(analysis.detectedAmountCount).toBe(2);
     expect(analysis.unassociatedAmountCount).toBe(1);
   });
+
+  it.each([
+    ["Gasté 1 mil pesos", 1],
+    ["Gasté 1 mil y recibí 2 mil", 2],
+    [
+      "Me entraron 50 mil pesos por salario, me gasté 30 mil pesos en el almuerzo y me regalaron 100 mil pesos.",
+      3,
+    ],
+  ])("devuelve una colección dinámica de %i movimientos", (text, count) => {
+    expect(parseFinancialMovements(String(text), "ARS", now)).toHaveLength(
+      Number(count),
+    );
+  });
+
+  it("procesa cinco movimientos completos en orden", () => {
+    const drafts = parseFinancialMovements(
+      "Cobré 500 mil pesos de sueldo, gasté 20 mil en combustible, pagué 15 mil en comida, recibí 30 mil por una venta y gasté 5 mil en café.",
+      "ARS",
+      now,
+    );
+    expect(drafts.map(({ type, amountMinor }) => [type, amountMinor])).toEqual([
+      ["income", 50_000_000],
+      ["expense", 2_000_000],
+      ["expense", 1_500_000],
+      ["income", 3_000_000],
+      ["expense", 500_000],
+    ]);
+    expect(new Set(drafts.map((draft) => draft.draftId)).size).toBe(5);
+  });
+
+  it("procesa diez movimientos sin sobrescribir ni truncar", () => {
+    const text = [
+      "Recibí 10 mil de salario",
+      "gasté 1 mil en comida",
+      "me regalaron 2 mil",
+      "pagué 3 mil en combustible",
+      "vendí algo por 4 mil",
+      "compré café por 5 mil",
+      "me depositaron 6 mil",
+      "aboné 7 mil en comida",
+      "gané 8 mil",
+      "desembolsé 9 mil en ropa",
+    ].join("; ");
+    const analysis = analyzeFinancialMovements(text, "ARS", now);
+    expect(analysis.detectedAnchorCount).toBe(10);
+    expect(analysis.detectedAmountCount).toBe(10);
+    expect(analysis.unassociatedAmountCount).toBe(0);
+    expect(analysis.drafts).toHaveLength(10);
+    expect(new Set(analysis.drafts.map((draft) => draft.draftId)).size).toBe(10);
+    expect(
+      analysis.drafts.reduce(
+        (balance, draft) =>
+          balance +
+          (draft.type === "income" ? 1 : -1) * (draft.amountMinor ?? 0),
+        0,
+      ),
+    ).toBe(500_000);
+  });
 });
