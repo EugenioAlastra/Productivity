@@ -19,7 +19,7 @@
 ## Bloque R6/R7
 
 - Corrección de regresión: los IDs locales históricos se transforman en UUID remotos deterministas, por lo que la cola funciona aunque la columna remota siga siendo `uuid`.
-- Voz: Web Speech se inicia directamente dentro del gesto del usuario; se eliminó el preflight que abría/cerraba `getUserMedia` y hacía fallar Chrome Android/PWA.
+- Dictado financiero: campo de texto con instrucciones para Gboard y Windows + H; no utiliza APIs de micrófono del navegador. Parser bilingüe y vista previa múltiple verificados.
 - Voz: permiso y contexto seguro explícitos, estados iniciar/detener, errores visibles, segmentación múltiple, edición individual y confirmación atómica.
 - Fechas: representación visible centralizada `DD/MM/AAAA`, independiente del idioma y sin conversión UTC para valores de fecha.
 - Sincronización: contrato LWW, tombstones, IDs globales y migración idempotente probados; esquema remoto con RLS preparado.
@@ -40,7 +40,7 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 32 pruebas aprobadas.
+- `npm run test`: 46 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
 - `npm run test:e2e`: 21 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
 

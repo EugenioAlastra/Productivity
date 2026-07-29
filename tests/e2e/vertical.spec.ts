@@ -314,7 +314,7 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
     expect(Math.abs(mobileWheel!.width - mobileWheel!.height)).toBeLessThan(2);
     await expect(
       finance.getByRole("button", {
-        name: /Record by voice|Dictar movimiento/,
+        name: /Dictate transactions|Dictar movimientos/,
       }),
     ).toBeVisible();
     await expect(
@@ -355,19 +355,25 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
   expect(new Set(metricLayout.map((item) => item.width)).size).toBe(1);
 });
 
-test("voz financiera conserva vista previa y exige confirmación", async ({
+test("dictado financiero interpreta texto y exige confirmación", async ({
   page,
 }) => {
   await onboard(page);
   await page
-    .getByRole("button", { name: /Record by voice|Dictar movimiento/ })
+    .getByRole("button", { name: /Dictate transactions|Dictar movimientos/ })
     .click();
   await page
-    .getByLabel(/Transcript|Transcripción/)
-    .fill("Pagué 2000 pesos por un café");
-  await expect(page.getByLabel(/Amount|Importe/)).toHaveValue("2000");
+    .getByLabel(/Dictated or typed text|Texto dictado o escrito/)
+    .fill("Gasté 10.000 pesos en comida y recibí 100.000 pesos del sueldo");
+  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
+  await page
+    .getByRole("button", {
+      name: /Interpret transactions|Interpretar movimientos/,
+    })
+    .click();
+  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(2);
   await page.getByRole("button", { name: /Cancel|Cancelar/ }).click();
-  await expect(page.getByText(/1[.,]250/)).toHaveCount(0);
+  await expect(page.getByText(/90[.,]000/)).toHaveCount(0);
 });
 
 test("Goals usa selector trimestral y objetivos sin peso editable", async ({

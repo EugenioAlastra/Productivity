@@ -1,7 +1,11 @@
-import { localDate, type FinancialClassification, type FinancialTransaction } from './domain';
+import {
+  localDate,
+  type FinancialClassification,
+  type FinancialTransaction,
+} from "./domain";
 
 export interface FinancialVoiceDraft {
-  type: FinancialTransaction['type'];
+  type: FinancialTransaction["type"];
   classification?: FinancialClassification;
   amountMinor?: number;
   currency: string;
@@ -13,22 +17,41 @@ export interface FinancialVoiceDraft {
   dateWasDefaulted: boolean;
 }
 
-export function parseFinancialSpeech(transcript: string, defaultCurrency: string, now = new Date()): FinancialVoiceDraft {
-  const normalized = transcript.trim();
-  const lower = normalized.toLocaleLowerCase('es');
-  const income = /(entraron|depositaron|cobr[eé]|recib[ií]|ingres[oó]|sueldo|vend[ií]|venta)/.test(lower);
-  const type: FinancialTransaction['type'] = income ? 'income' : 'expense';
-  const amountMinor = parseAmountMinor(lower);
-  const mentionedCurrency = /\b(d[oó]lares?|usd)\b/.test(lower) ? 'USD' : /\b(euros?|eur)\b/.test(lower) ? 'EUR' : /\b(pesos?|ars)\b/.test(lower) ? 'ARS' : defaultCurrency;
-  const yesterday = /\b(ayer|anoche)\b/.test(lower);
-  const date = new Date(now); if (yesterday) date.setDate(date.getDate() - 1);
-  const recurring = /\b(cada mes|mensual|todos los meses|suscripci[oó]n|alquiler|cuota|seguro)\b/.test(lower);
-  const categoryName = inferCategory(lower, type);
+const EXPENSE_ACTION =
+  "(?:gast[eé]|pagu[eé]|compr[eé]|me\\s+cobraron|abon[eé]|salieron|transfer[ií]\\s+para\\s+pagar|(?:i\\s+)?spent|(?:i\\s+)?paid|(?:i\\s+)?bought|(?:i\\s+)?was\\s+charged)";
+const INCOME_ACTION =
+  "(?:recib[ií]|cobr[eé]|me\\s+pagaron|me\\s+entraron|depositaron|gan[eé]|vend[ií]|(?:i\\s+)?received|(?:i\\s+)?earned|(?:i\\s+)?got\\s+paid|(?:they\\s+)?deposited|(?:i\\s+)?sold)";
+const ANY_ACTION = `(?:${EXPENSE_ACTION}|${INCOME_ACTION})`;
+
+export function parseFinancialSpeech(
+  transcript: string,
+  defaultCurrency: string,
+  now = new Date(),
+): FinancialVoiceDraft {
+  const original = transcript.trim();
+  const text = normalize(original);
+  const income = new RegExp(INCOME_ACTION, "u").test(text);
+  const type: FinancialTransaction["type"] = income ? "income" : "expense";
+  const yesterday = /\b(ayer|anoche|yesterday|last night)\b/.test(text);
+  const date = new Date(now);
+  if (yesterday) date.setDate(date.getDate() - 1);
+  const recurring =
+    /\b(cada mes|mensual|todos los meses|monthly|every month|suscripci[oó]n|subscription|alquiler|rent|cuota|insurance|seguro)\b/.test(
+      text,
+    );
+  const categoryName = inferCategory(text, type);
   return {
-    type, classification: inferClassification(lower, type, recurring), amountMinor,
-    currency: mentionedCurrency, date: localDate(date), categoryName,
-    description: inferDescription(normalized, lower, categoryName), paymentMethod: inferPayment(lower),
-    recurring, dateWasDefaulted: !yesterday && !/\bhoy\b/.test(lower)
+    type,
+    classification: inferClassification(text, type, recurring),
+    amountMinor: parseAmountMinor(text),
+    currency: inferCurrency(text, defaultCurrency),
+    date: localDate(date),
+    categoryName,
+    description: inferDescription(original, text, categoryName),
+    paymentMethod: inferPayment(text),
+    recurring,
+    dateWasDefaulted:
+      !yesterday && !/\b(hoy|today)\b/.test(text),
   };
 }
 
@@ -37,60 +60,125 @@ export function parseFinancialMovements(
   defaultCurrency: string,
   now = new Date(),
 ): FinancialVoiceDraft[] {
-  const segments = splitFinancialMovements(transcript);
-  return segments.map((segment) =>
+  return splitFinancialMovements(transcript).map((segment) =>
     parseFinancialSpeech(segment, defaultCurrency, now),
   );
 }
 
 export function splitFinancialMovements(transcript: string): string[] {
   const normalized = transcript.trim();
-  if (!normalized) return [""];
-  const action =
-    "(?:gast(?:é|e)|pagu(?:é|e)|compr(?:é|e)|me\\s+(?:entraron|depositaron)|cobr(?:é|e)|recib(?:í|i)|ingres(?:ó|o)|vend(?:í|i))";
+  if (!normalized) return [];
   return normalized
-    .split(new RegExp(`(?:[!?]+|\\.(?=\\s+[A-ZÁÉÍÓÚ])|,?\\s+(?:también|después|además)\\s+|\\s+y\\s+(?=${action}\\b))`, "u"))
-    .map((part) => part.trim())
+    .split(
+      new RegExp(
+        `(?:[!?]+|\\.(?=\\s+${ANY_ACTION})|,\\s*(?=${ANY_ACTION})|\\s+(?:tambi[eé]n|despu[eé]s|adem[aá]s|also|then|afterwards|additionally)\\s*,?\\s*|\\s+(?:y|and)\\s+(?=${ANY_ACTION}))`,
+        "iu",
+      ),
+    )
+    .map((part) => part.trim().replace(/^[,.;:\s]+|[,.;:\s]+$/g, ""))
     .filter(Boolean);
 }
 
-function parseAmountMinor(text: string) {
-  const match = text.match(/\b(\d{1,3}(?:[.\s]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:pesos?|d[oó]lares?|euros?|ars|usd|eur)?\b/);
-  if (!match) return undefined;
-  const major = Number(match[1].replace(/[.\s]/g, ''));
-  const cents = Number((match[2] ?? '').padEnd(2, '0') || 0);
-  return major * 100 + cents;
+function normalize(value: string) {
+  return value.toLocaleLowerCase("und").replace(/[’']/g, "");
 }
 
-function inferClassification(text: string, type: FinancialTransaction['type'], recurring: boolean): FinancialClassification | undefined {
-  if (recurring || /\b(sueldo|salario)\b/.test(text)) return 'fixed';
-  if (type === 'income') return /(vend[ií]|venta|regalo|trabajo aislado)/.test(text) ? 'occasional' : /(comisi[oó]n|ventas)/.test(text) ? 'variable' : undefined;
-  if (/(caf[eé]|medialuna|golosina|snack)/.test(text)) return 'smallExpense';
-  if (/\b(comida|alimentaci[oó]n)\b/.test(text)) return 'fixed';
-  if (/\b(cena|salida|supermercado|combustible|ropa)\b/.test(text)) return 'variable';
+function parseAmountMinor(text: string) {
+  const numeric = text.match(
+    /(?:us\$|\$)?\s*(\d+(?:[.,\s]\d{3})*|\d+)(k)?(?:[.,](\d{1,2}))?\s*(?:pesos?|d[oó]lares?|dollars?|ars|usd)?\b/i,
+  );
+  if (numeric) {
+    const raw = numeric[1].replace(/\s/g, "");
+    const thousands = /^[0-9]{1,3}(?:[.,][0-9]{3})+$/.test(raw);
+    const major = Number(thousands ? raw.replace(/[.,]/g, "") : raw);
+    const multiplier = numeric[2] ? 1000 : 1;
+    const cents = thousands
+      ? 0
+      : Number((numeric[3] ?? "").padEnd(2, "0") || 0);
+    return major * multiplier * 100 + cents;
+  }
+  const wordAmounts: [RegExp, number][] = [
+    [/\b(cien mil|one hundred thousand)\b/, 100_000],
+    [/\b(diez mil|ten thousand)\b/, 10_000],
+    [/\b(cincuenta mil|fifty thousand)\b/, 50_000],
+    [/\b(veinte mil|twenty thousand)\b/, 20_000],
+    [/\b(cinco mil|five thousand)\b/, 5_000],
+    [/\b(mil|one thousand)\b/, 1_000],
+  ];
+  const found = wordAmounts.find(([pattern]) => pattern.test(text));
+  return found ? found[1] * 100 : undefined;
+}
+
+function inferCurrency(text: string, fallback: string) {
+  if (/\b(d[oó]lares?|dollars?|usd)\b|us\$/.test(text)) return "USD";
+  if (/\b(pesos?|ars)\b/.test(text)) return "ARS";
+  return fallback;
+}
+
+function inferClassification(
+  text: string,
+  type: FinancialTransaction["type"],
+  recurring: boolean,
+): FinancialClassification | undefined {
+  if (
+    recurring ||
+    /\b(sueldo|salario|salary|wage|comida|food)\b/.test(text)
+  )
+    return "fixed";
+  if (type === "income")
+    return /\b(vend[ií]|venta|regalo|i sold|sale|gift)\b/.test(text)
+      ? "occasional"
+      : /\b(comisi[oó]n|commission)\b/.test(text)
+        ? "variable"
+        : undefined;
+  if (/\b(caf[eé]|coffee|medialuna|snack|golosina)\b/.test(text))
+    return "smallExpense";
+  if (
+    /\b(cena|dinner|salida|supermercado|groceries|combustible|fuel|ropa|clothes)\b/.test(
+      text,
+    )
+  )
+    return "variable";
   return undefined;
 }
 
-function inferCategory(text: string, type: FinancialTransaction['type']) {
-  if (/\b(sueldo|salario)\b/.test(text)) return 'Sueldo';
-  if (type === 'income' && /(vend[ií]|venta)/.test(text)) return 'Venta';
-  if (/(caf[eé]|medialuna|supermercado|comida)/.test(text)) return 'Alimentación';
-  if (/\b(cena|salida|cine)\b/.test(text)) return 'Ocio';
-  if (/\b(alquiler|seguro|cuota)\b/.test(text)) return 'Vivienda';
-  return 'Revisar';
+function inferCategory(
+  text: string,
+  type: FinancialTransaction["type"],
+) {
+  if (/\b(sueldo|salario|salary|wage)\b/.test(text)) return "salary";
+  if (type === "income" && /\b(vend[ií]|venta|i sold|sale)\b/.test(text))
+    return "sale";
+  if (
+    /\b(caf[eé]|coffee|medialuna|supermercado|groceries|comida|food)\b/.test(
+      text,
+    )
+  )
+    return "food";
+  if (/\b(cena|dinner|salida|cine|cinema)\b/.test(text)) return "leisure";
+  if (/\b(alquiler|rent|seguro|insurance|cuota)\b/.test(text))
+    return "housing";
+  return "review";
 }
 
-function inferDescription(original: string, lower: string, category: string) {
-  if (/\bcena\b/.test(lower)) return /amigos/.test(lower) ? 'Cena con amigos' : 'Cena';
-  if (/caf[eé]/.test(lower)) return /medialuna/.test(lower) ? 'Café y medialuna' : 'Café';
-  if (/\bsueldo\b/.test(lower)) { const month = lower.match(/sueldo de (\w+)/)?.[1]; return `Sueldo${month ? ` de ${month}` : ''}`; }
-  if (/\bbicicleta\b/.test(lower) && /vend[ií]/.test(lower)) return 'Venta de bicicleta';
-  return category === 'Revisar' ? original.slice(0, 80) : category;
+function inferDescription(original: string, text: string, category: string) {
+  if (/\b(comida|food)\b/.test(text)) return "food";
+  if (/\b(sueldo|salario|salary|wage)\b/.test(text)) return "salary";
+  if (/\b(cena|dinner)\b/.test(text))
+    return /\b(amigos|friends)\b/.test(text) ? "dinnerWithFriends" : "dinner";
+  if (/\b(caf[eé]|coffee)\b/.test(text))
+    return /\b(medialuna|croissant)\b/.test(text)
+      ? "coffeeAndPastry"
+      : "coffee";
+  if (/\b(bicicleta|bicycle|bike)\b/.test(text)) return "bicycleSale";
+  return category === "review" ? original.slice(0, 80) : category;
 }
 
 function inferPayment(text: string) {
-  if (/\b(tarjeta|cr[eé]dito|d[eé]bito)\b/.test(text)) return 'Tarjeta';
-  if (/\b(efectivo)\b/.test(text)) return 'Efectivo';
-  if (/\b(transferencia|depositaron)\b/.test(text)) return 'Transferencia';
+  if (/\b(tarjeta|cr[eé]dito|d[eé]bito|card|credit|debit)\b/.test(text))
+    return "card";
+  if (/\b(efectivo|cash)\b/.test(text)) return "cash";
+  if (/\b(transferencia|transfer|depositaron|deposited)\b/.test(text))
+    return "transfer";
   return undefined;
 }

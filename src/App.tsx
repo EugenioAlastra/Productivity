@@ -91,7 +91,7 @@ const copy = {
     income: "Ingresos",
     expenses: "Gastos",
     balance: "Balance",
-    voice: "Dictar movimiento",
+    voice: "Dictar movimientos",
     addTransaction: "Registrar movimiento",
     viewFinance: "Ver finanzas",
     overall: "Estado general",
@@ -189,16 +189,17 @@ const copy = {
     descriptionField: "Descripción",
     payment: "Medio de pago",
     confirmMovement: "Confirmar movimiento",
-    transcript: "Transcripción",
+    transcript: "Texto dictado o escrito",
     preview: "Vista previa editable",
-    listen: "Empezar a escuchar",
-    stopListening: "Detener grabación",
-    recordAgain: "Volver a grabar",
+    interpretMovements: "Interpretar movimientos",
+    backToText: "Volver al texto",
+    androidDictation:
+      "Tocá el micrófono de tu teclado y dictá uno o varios movimientos.",
+    windowsDictation:
+      "Presioná Windows + H y dictá uno o varios movimientos.",
+    dictationCorrection:
+      "Podés escribir o corregir el texto antes de interpretarlo.",
     confirmAll: "Confirmar todos",
-    listening: "Escuchando…",
-    voiceUnavailable:
-      "El reconocimiento de voz no está disponible. Podés escribir la transcripción.",
-    voiceError: "No pudimos reconocer el audio. La transcripción se conserva.",
     confirm: "Confirmar",
     fixed: "Fijo",
     variable: "Variable",
@@ -235,7 +236,7 @@ const copy = {
     income: "Income",
     expenses: "Expenses",
     balance: "Balance",
-    voice: "Record by voice",
+    voice: "Dictate transactions",
     addTransaction: "Add transaction",
     viewFinance: "View finance",
     overall: "Overall status",
@@ -333,16 +334,17 @@ const copy = {
     descriptionField: "Description",
     payment: "Payment method",
     confirmMovement: "Confirm transaction",
-    transcript: "Transcript",
+    transcript: "Dictated or typed text",
     preview: "Editable preview",
-    listen: "Start listening",
-    stopListening: "Stop recording",
-    recordAgain: "Record again",
+    interpretMovements: "Interpret transactions",
+    backToText: "Back to text",
+    androidDictation:
+      "Tap your keyboard microphone and dictate one or more transactions.",
+    windowsDictation:
+      "Press Windows + H and dictate one or more transactions.",
+    dictationCorrection:
+      "You can type or correct the text before interpreting it.",
     confirmAll: "Confirm all",
-    listening: "Listening…",
-    voiceUnavailable:
-      "Speech recognition is unavailable. You can type the transcript.",
-    voiceError: "Audio could not be recognized. Your transcript is preserved.",
     confirm: "Confirm",
     fixed: "Fixed",
     variable: "Variable",
@@ -2377,84 +2379,17 @@ function FinanceVoiceDialog({
   onClose: () => void;
 }) {
   const [transcript, setTranscript] = useState("");
-  const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>(() =>
-    parseFinancialMovements("", currency),
-  );
-  const [message, setMessage] = useState("");
-  const [recording, setRecording] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | undefined>(undefined);
-  const parse = (value: string) => {
-    setTranscript(value);
-    setDrafts(parseFinancialMovements(value, currency));
+  const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>([]);
+  const [preview, setPreview] = useState(false);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const interpret = () => {
+    setDrafts(
+      parseFinancialMovements(transcript, currency).map((draft) =>
+        localizeFinancialDraft(draft, locale),
+      ),
+    );
+    setPreview(true);
   };
-  const listen = () => {
-    if (!window.isSecureContext) {
-      setMessage(
-        locale === "es"
-          ? "El micrófono requiere HTTPS o localhost."
-          : "The microphone requires HTTPS or localhost.",
-      );
-      return;
-    }
-    const Speech =
-      (window as SpeechWindow).SpeechRecognition ??
-      (window as SpeechWindow).webkitSpeechRecognition;
-    if (!Speech) {
-      setMessage(tx(locale, "voiceUnavailable"));
-      return;
-    }
-    const recognition = new Speech();
-    recognitionRef.current = recognition;
-    recognition.lang = locale === "es" ? "es-AR" : "en-US";
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onstart = () => setRecording(true);
-    recognition.onend = () => {
-      setRecording(false);
-      recognitionRef.current = undefined;
-    };
-    recognition.onresult = (event) =>
-      parse(
-        Array.from(
-          { length: event.results.length },
-          (_, index) => event.results[index][0].transcript,
-        ).join(" "),
-      );
-    recognition.onerror = (event) => {
-      setRecording(false);
-      const explanations: Record<string, string> = {
-        "not-allowed":
-          locale === "es"
-            ? "Permiso de micrófono rechazado. Habilitalo en la configuración del navegador."
-            : "Microphone permission was denied. Enable it in browser settings.",
-        "audio-capture":
-          locale === "es"
-            ? "Chrome no encuentra un micrófono disponible."
-            : "Chrome cannot find an available microphone.",
-        network:
-          locale === "es"
-            ? "El servicio de reconocimiento de Chrome no tiene conexión."
-            : "Chrome speech recognition has no network connection.",
-        "no-speech":
-          locale === "es"
-            ? "No se detectó voz. Acercate al micrófono y volvé a grabar."
-            : "No speech was detected. Move closer to the microphone and retry.",
-      };
-      setMessage(explanations[event.error] ?? `${tx(locale, "voiceError")} (${event.error})`);
-    };
-    try {
-      recognition.start();
-    } catch {
-      setMessage(tx(locale, "voiceError"));
-      return;
-    }
-    setMessage(tx(locale, "listening"));
-  };
-  const stop = () => recognitionRef.current?.stop();
-  useEffect(
-    () => () => recognitionRef.current?.abort(),
-    [],
-  );
   const save = async () => {
     if (!drafts.every(validFinancialDraft)) return;
     const createdAt = new Date().toISOString();
@@ -2487,21 +2422,36 @@ function FinanceVoiceDialog({
     <Modal onClose={onClose}>
       <div className="import-dialog">
         <h2>{tx(locale, "voice")}</h2>
-        <button
-          className="primary fit"
-          onClick={recording ? stop : listen}
-        >
-          <Volume2 />
-          {tx(locale, recording ? "stopListening" : "listen")}
-        </button>
-        <label>
-          {tx(locale, "transcript")}
-          <textarea
-            value={transcript}
-            onChange={(event) => parse(event.target.value)}
-          />
-        </label>
-        <p role="status">{message}</p>
+        {!preview ? (
+          <>
+            <p>
+              {tx(locale, isAndroid ? "androidDictation" : "windowsDictation")}
+            </p>
+            <p>{tx(locale, "dictationCorrection")}</p>
+            <label>
+              {tx(locale, "transcript")}
+              <textarea
+                autoFocus
+                className="dictation-input"
+                value={transcript}
+                onChange={(event) => setTranscript(event.target.value)}
+              />
+            </label>
+            <footer>
+              <button className="ghost" onClick={onClose}>
+                {tx(locale, "cancel")}
+              </button>
+              <button
+                className="primary"
+                disabled={!transcript.trim()}
+                onClick={interpret}
+              >
+                {tx(locale, "interpretMovements")}
+              </button>
+            </footer>
+          </>
+        ) : (
+          <>
         <h3>{tx(locale, "preview")}</h3>
         {drafts.map((draft, index) => (
           <section className="panel voice-draft" key={index}>
@@ -2605,6 +2555,9 @@ function FinanceVoiceDialog({
           </section>
         ))}
         <footer>
+          <button className="ghost" onClick={() => setPreview(false)}>
+            {tx(locale, "backToText")}
+          </button>
           <button className="ghost" onClick={onClose}>
             {tx(locale, "cancel")}
           </button>
@@ -2616,6 +2569,8 @@ function FinanceVoiceDialog({
             {tx(locale, "confirmAll")}
           </button>
         </footer>
+          </>
+        )}
       </div>
     </Modal>
   );
@@ -2952,6 +2907,54 @@ function validFinancialDraft(draft: FinancialVoiceDraft) {
       isValidFinancialClassification(draft.type, draft.classification),
   );
 }
+function localizeFinancialDraft(
+  draft: FinancialVoiceDraft,
+  locale: Locale,
+): FinancialVoiceDraft {
+  const values = {
+    es: {
+      salary: "Sueldo",
+      sale: "Venta",
+      food: "Alimentación",
+      leisure: "Ocio",
+      housing: "Vivienda",
+      review: "Revisar",
+      dinnerWithFriends: "Cena con amigos",
+      dinner: "Cena",
+      coffeeAndPastry: "Café y medialuna",
+      coffee: "Café",
+      bicycleSale: "Venta de bicicleta",
+      card: "Tarjeta",
+      cash: "Efectivo",
+      transfer: "Transferencia",
+    },
+    en: {
+      salary: "Salary",
+      sale: "Sale",
+      food: "Food",
+      leisure: "Leisure",
+      housing: "Housing",
+      review: "Review",
+      dinnerWithFriends: "Dinner with friends",
+      dinner: "Dinner",
+      coffeeAndPastry: "Coffee and pastry",
+      coffee: "Coffee",
+      bicycleSale: "Bicycle sale",
+      card: "Card",
+      cash: "Cash",
+      transfer: "Transfer",
+    },
+  } as const;
+  const dictionary = values[locale] as Record<string, string>;
+  return {
+    ...draft,
+    categoryName: dictionary[draft.categoryName] ?? draft.categoryName,
+    description: dictionary[draft.description] ?? draft.description,
+    paymentMethod: draft.paymentMethod
+      ? dictionary[draft.paymentMethod] ?? draft.paymentMethod
+      : undefined,
+  };
+}
 function DateInput({
   value,
   onChange,
@@ -3081,33 +3084,4 @@ async function shareProductivity(locale: Locale) {
   };
   if (navigator.share) await navigator.share(data);
   else await navigator.clipboard.writeText(location.origin);
-}
-
-interface SpeechResult {
-  [index: number]: { transcript: string };
-}
-interface SpeechEvent {
-  results: { length: number; [index: number]: SpeechResult };
-}
-interface SpeechErrorEvent {
-  error: string;
-}
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: (event: SpeechEvent) => void;
-  onerror: (event: SpeechErrorEvent) => void;
-  onstart: () => void;
-  onend: () => void;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
-interface SpeechConstructor {
-  new (): SpeechRecognitionLike;
-}
-interface SpeechWindow extends Window {
-  SpeechRecognition?: SpeechConstructor;
-  webkitSpeechRecognition?: SpeechConstructor;
 }

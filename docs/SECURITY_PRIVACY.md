@@ -7,7 +7,7 @@
 - Repositorios filtran por propietario; se probará autorización horizontal antes de backend real.
 - Consentimientos de servicio, personalización, investigación y comercial se modelan por separado.
 - Exportación y eliminación forman parte del modelo desde el inicio.
-- La voz financiera requiere permiso, vista previa y confirmación.
+- El dictado financiero usa el teclado/sistema operativo; Productivity no solicita permiso de micrófono, no graba audio y sólo interpreta el texto después de una acción explícita.
 - Un proveedor remoto de IA no se habilita sin revisión contractual, privacidad y costo.
 - HTTPS, cifrado remoto, MFA administrativo, backups y auditoría completa son gates previos a usuarios reales, no capacidades que se declaren anticipadamente.
 
@@ -17,7 +17,7 @@
 - Sólo se usarán URL y clave pública/anon en el frontend. La clave `service_role`, contraseñas y secretos administrativos nunca se incorporan al cliente.
 - IndexedDB sigue siendo la copia local para carga rápida y acciones sin conexión; no se elimina después de migrar.
 - Las tablas remotas y RLS respondieron correctamente a una consulta anónima sin exponer filas. El 29/07/2026 la API pública de Auth informó `disable_signup: false`; debe cambiarse a `true` antes del uso privado.
-- El navegador puede implementar Web Speech mediante servicios del proveedor del navegador. Productivity no conserva audio, pero el usuario debe revisar la política de Chrome antes de usar voz con datos sensibles.
+- El sistema operativo o teclado puede procesar el dictado según su propia política. Productivity recibe únicamente el texto insertado en el campo.
 
 ## Datos históricos de Salud y Finanzas
 
@@ -29,7 +29,7 @@
 - La ubicación solo puede solicitarse al iniciar explícitamente una sesión compatible; el registro manual funciona sin permiso.
 - Los registros pueden eliminarse individualmente y las entidades archivadas conservan su historial.
 - Ningún dato sensible se usa para ofertas comerciales sin un consentimiento separado futuro.
-- La voz financiera usa Web Speech del navegador, no conserva audio y no envía transcripciones ni importes a logs técnicos.
+- El dictado financiero no usa Web Speech ni conserva audio; el texto permanece editable y no se envía a logs técnicos.
 - Interpretar voz sólo genera una propuesta editable; la escritura ocurre después de confirmación explícita.
 
 ## Datos históricos retirados
