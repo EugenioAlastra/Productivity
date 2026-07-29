@@ -37,7 +37,7 @@ h1, h2, h3 { font-family: inherit; letter-spacing: -.035em; }
 .intro-copy { max-width: 550px; color: var(--muted); font-size: 1.15rem; line-height: 1.65; }
 .brand-mark, .brand-small { display: grid; place-items: center; border: 1px solid var(--accent); color: var(--accent); font-weight: 700; transform: rotate(45deg); }
 .brand-mark { width: 58px; height: 58px; border-radius: 16px; font-size: 1.5rem; }
-.brand-small { width: 34px; height: 34px; border-radius: 9px; }
+.brand-small { width: 42px; height: 42px; border: 0; border-radius: 0; object-fit: contain; transform: none; }
 .brand-mark::first-letter, .brand-small { }
 .brand-mark, .brand-small { line-height: 1; }
 .brand-mark { text-indent: 0; }
@@ -266,7 +266,7 @@ textarea { min-height: 130px; resize: vertical; }
 .more-menu { display: none; }
 .rating-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .rating-grid .panel { display: grid; gap: 10px; }
-.radar-scroll { width: 100%; max-width: 920px; aspect-ratio: 1; overflow: hidden; margin: 20px auto; }
+.radar-scroll { width: 100%; max-width: 700px; aspect-ratio: 1; overflow: hidden; margin: 20px auto; }
 .radar { width: 100%; height: 100%; display: block; margin: auto; }
 .radar circle, .radar line { fill: none; stroke: var(--border); }
 .radar polygon { fill: color-mix(in srgb, var(--accent), transparent 68%); stroke: var(--accent); stroke-width: 3; }
@@ -383,6 +383,7 @@ html { font-size: 15px }
 .compact-ui textarea { min-height: 76px }
 .compact-ui .primary, .compact-ui .ghost { padding: .55rem .8rem }
 .compact-ui svg { width: 19px; height: 19px }
+.compact-ui .life-visualization svg { width: 100%; height: 100% }
 .compact-ui .sidebar { padding: 1rem .75rem }
 .compact-ui .sidebar nav { gap: .2rem }
 .compact-ui .sidebar nav button { padding: .55rem .7rem }
@@ -397,14 +398,28 @@ html { font-size: 15px }
 .habit-quick > span:last-child { display: grid; gap: .05rem }
 .habit-quick.done strong { text-decoration: line-through; opacity: .65 }
 .compact-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem }
-.compact-metrics .metric { padding: .7rem; min-width: 0 }
-.compact-metrics .metric strong { font-size: clamp(1rem, 2vw, 1.35rem); overflow-wrap: anywhere }
+.compact-metrics .metric { padding: .7rem; min-width: 0; display: grid; align-content: start; gap: .3rem }
+.compact-metrics .metric span { grid-row: 1; color: var(--muted); white-space: nowrap }
+.compact-metrics .metric strong { grid-row: 2; font-size: clamp(.82rem, 1.55vw, 1.25rem); line-height: 1.2; overflow-wrap: anywhere }
 .metric.positive strong { color: #62c995 }
 .metric.negative strong { color: #e2848c }
-.overall-summary { display: grid; justify-items: start; gap: .35rem }
+.overall-summary { display: grid; justify-items: start; align-self: start; height: fit-content; gap: .35rem }
 .overall-summary h2 { margin: 0 }
-.radar-scroll.radar-compact { width: min(100%, 210px); margin: 0 auto }
+.life-visualization { width: 100%; max-width: 700px; margin: 1rem auto; aspect-ratio: 1 }
+.radar-scroll.radar-compact, .radial-visualization.radar-compact { width: min(100%, 230px); margin: .25rem auto }
 .radar-compact .radar text { font-size: 17px }
+.radial-visualization { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: center; gap: 1.25rem; }
+.radial-visualization.radar-compact { display: block }
+.radial-item { display: grid; justify-items: center; align-content: center; min-width: 0 }
+.radial-item svg { max-width: 520px; aspect-ratio: 1; overflow: visible; transform: rotate(-90deg) }
+.radial-track, .radial-actual, .radial-expected { fill: none; stroke-width: 9; }
+.radial-track { stroke: var(--surface-2) }
+.radial-actual, .radial-expected { stroke-linecap: round }
+.radial-actual { stroke: var(--accent) }
+.radial-expected { stroke: var(--muted); stroke-width: 3 }
+.radial-caption { display: grid; justify-items: center; gap: .25rem; margin-top: -1rem; text-align: center }
+.radial-caption strong { font-size: 1.15rem }
+.radial-caption span { color: var(--muted) }
 .quarter-selector { display: grid; gap: .7rem; margin-bottom: 1rem }
 .quarter-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem }
 .quarter-strip button { display: grid; gap: .15rem; padding: .65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: .18s ease }
@@ -420,6 +435,10 @@ html { font-size: 15px }
   .today-habits { grid-row: auto }
   .finance-summary { order: 2 }
   .overall-summary { order: 3 }
+  .compact-metrics .metric { padding-inline: .35rem }
+  .compact-metrics .metric strong { font-size: clamp(.72rem, 3vw, 1rem) }
+  .radial-visualization { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+  .radial-visualization:has(.radial-item:only-child) { grid-template-columns: 1fr }
   .quarter-strip { display: flex; overflow-x: auto; padding-bottom: .3rem }
   .quarter-strip button { flex: 0 0 135px }
   .radar-scroll:not(.radar-compact) { width: min(100%, calc(100vw - 1.6rem)) }

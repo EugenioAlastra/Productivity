@@ -17,6 +17,22 @@ async function openMore(page: Page, isMobile: boolean) {
   if (isMobile) await page.getByRole("button", { name: /Más|More/ }).click();
 }
 
+async function addAreaWithGoal(page: Page, area: string, goal: string) {
+  await page.getByRole("button", { name: /Add area|Añadir área/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill(area);
+  await page
+    .getByLabel(/Resultado final|Quarterly final/)
+    .fill(`Resultado de ${area}`);
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page.locator(".area-card", { hasText: area }).click();
+  await page.getByRole("button", { name: /Add goal|Añadir objetivo/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill(goal);
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page
+    .getByRole("button", { name: /All areas|Todas las áreas/ })
+    .click();
+}
+
 test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
   page,
   isMobile,
@@ -62,6 +78,22 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
     .getByRole("button", { name: /Confirmar movimiento|Confirm transaction/ })
     .click();
   await expect(page.getByText(/1[.,]250/).first()).toBeVisible();
+  const metrics = page.locator(".compact-metrics .metric");
+  await expect(metrics).toHaveCount(3);
+  const metricLayout = await metrics.evaluateAll((items) =>
+    items.map((item) => {
+      const label = item.querySelector("span")!.getBoundingClientRect();
+      const value = item.querySelector("strong")!.getBoundingClientRect();
+      return { labelTop: label.top, valueTop: value.top, width: item.clientWidth };
+    }),
+  );
+  expect(new Set(metricLayout.map((item) => Math.round(item.labelTop))).size).toBe(
+    1,
+  );
+  expect(new Set(metricLayout.map((item) => Math.round(item.valueTop))).size).toBe(
+    1,
+  );
+  expect(new Set(metricLayout.map((item) => item.width)).size).toBe(1);
 });
 
 test("voz financiera conserva vista previa y exige confirmación", async ({
@@ -101,8 +133,9 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
     .getByRole("button", { name: /Today|Hoy/ })
     .last()
     .click();
-  const todayWheel = page.locator(".overall-summary .radar");
+  const todayWheel = page.locator(".overall-summary .life-visualization");
   await expect(todayWheel).toBeVisible();
+  await expect(todayWheel.locator(".radial-item")).toHaveCount(1);
   await expect(page.locator(".overall-summary")).not.toContainText(
     /Good|Bien|Actual progress|Progreso real|Expected progress|Progreso esperado|Difference|Diferencia|%/,
   );
@@ -117,11 +150,11 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
     }),
   ).toBeVisible();
   const progressWheel = page.locator(
-    ".radar-scroll:not(.radar-compact) .radar",
+    ".life-visualization:not(.radar-compact)",
   );
   await expect(progressWheel).toBeVisible();
-  await expect(progressWheel.locator("text")).toContainText(["Estudios"]);
-  const wheelBox = await progressWheel.boundingBox();
+  await expect(progressWheel.locator(".radial-item")).toHaveCount(1);
+  const wheelBox = await progressWheel.locator("svg").boundingBox();
   const viewport = page.viewportSize();
   expect(wheelBox).not.toBeNull();
   expect(viewport).not.toBeNull();
@@ -129,8 +162,49 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   expect(Math.abs(wheelBox!.width - wheelBox!.height)).toBeLessThan(2);
 });
 
+test("la rueda adapta su representación a una, dos y tres áreas", async ({
+  page,
+  isMobile,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Goals|Objetivos/ })
+    .last()
+    .click();
+  await page.locator(".area-card", { hasText: "Estudios" }).click();
+  await page.getByRole("button", { name: /Add goal|Añadir objetivo/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill("Meta estudios");
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page
+    .getByRole("button", { name: /All areas|Todas las áreas/ })
+    .click();
+  await addAreaWithGoal(page, "Salud", "Meta salud");
+  await openMore(page, isMobile);
+  await page
+    .getByRole("button", { name: /Progress|Progreso/ })
+    .last()
+    .click();
+  await expect(page.locator(".radial-item")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: /Goals|Objetivos/ })
+    .last()
+    .click();
+  await addAreaWithGoal(page, "Familia", "Meta familia");
+  await openMore(page, isMobile);
+  await page
+    .getByRole("button", { name: /Progress|Progreso/ })
+    .last()
+    .click();
+  await expect(page.locator(".radar:not(.radar-compact)")).toBeVisible();
+  await expect(page.locator(".radar text")).toHaveCount(3);
+});
+
 test("idioma cambia inmediatamente y persiste", async ({ page, isMobile }) => {
   await onboard(page);
+  await expect(page.locator(".sidebar .brand-small")).toHaveAttribute(
+    "src",
+    "/assets/productivity-symbol-ui.png",
+  );
   await openMore(page, isMobile);
   await page.getByRole("button", { name: /Settings|Configuración/ }).click();
   if (!isMobile) {

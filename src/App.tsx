@@ -409,7 +409,11 @@ function Onboarding({ profile }: { profile: Profile }) {
   return (
     <main className="setup-shell compact-setup">
       <div className="brand-row">
-        <div className="brand-small">P</div>
+        <img
+          className="brand-small"
+          src="/assets/productivity-symbol-ui.png"
+          alt=""
+        />
         <strong>Productivity</strong>
       </div>
       <section className="setup-card">
@@ -514,7 +518,11 @@ function Workspace({ profile }: { profile: Profile }) {
     <div className="app-shell compact-ui">
       <aside className="sidebar">
         <div className="brand-row">
-          <div className="brand-small">P</div>
+          <img
+            className="brand-small"
+            src="/assets/productivity-symbol-ui.png"
+            alt=""
+          />
           <strong>Productivity</strong>
         </div>
         <nav>
@@ -836,7 +844,7 @@ function Today({
         </section>
         <section className="panel overall-summary">
           <h2>{tx(locale, "overall")}</h2>
-          <Radar metrics={activeAreaMetrics} locale={locale} compact />
+          <LifeWheel metrics={activeAreaMetrics} locale={locale} compact />
           <button
             className="text-button"
             onClick={() => onNavigate("progress")}
@@ -1491,7 +1499,7 @@ function ProgressPage({
       />
       {metrics.length ? (
         <>
-          <Radar metrics={metrics} locale={locale} />
+          <LifeWheel metrics={metrics} locale={locale} />
           <div className="rating-grid compact-cards">
             {metrics.map((metric) => {
               const status =
@@ -2452,8 +2460,8 @@ function Metric({
 }) {
   return (
     <div className={`metric ${tone ?? ""}`}>
-      <strong>{value}</strong>
       <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }
@@ -2467,6 +2475,75 @@ function ProgressBar({ value, color }: { value: number; color: string }) {
     </div>
   );
 }
+function LifeWheel({
+  metrics,
+  locale,
+  compact = false,
+}: {
+  metrics: { area: Area; actual: number; expected: number }[];
+  locale: Locale;
+  compact?: boolean;
+}) {
+  if (!metrics.length)
+    return (
+      <div
+        className={`life-visualization radial-visualization${compact ? " radar-compact" : ""}`}
+      >
+        <div className="radial-item">
+          <svg viewBox="0 0 120 120" role="img">
+            <title>{tx(locale, "overall")}</title>
+            <circle className="radial-track" cx="60" cy="60" r="48" />
+          </svg>
+        </div>
+      </div>
+    );
+  if (metrics.length < 3)
+    return (
+      <div
+        className={`life-visualization radial-visualization${compact ? " radar-compact" : ""}`}
+      >
+        {metrics.map((metric) => (
+          <div className="radial-item" key={metric.area.id}>
+            <svg viewBox="0 0 120 120" role="img">
+              <title>{metric.area.name}</title>
+              <circle className="radial-track" cx="60" cy="60" r="48" />
+              {!compact && (
+                <circle
+                  className="radial-expected"
+                  cx="60"
+                  cy="60"
+                  r="48"
+                  pathLength="100"
+                  strokeDasharray={`${metric.expected} ${100 - metric.expected}`}
+                />
+              )}
+              <circle
+                className="radial-actual"
+                cx="60"
+                cy="60"
+                r="48"
+                pathLength="100"
+                strokeDasharray={`${metric.actual} ${100 - metric.actual}`}
+              />
+            </svg>
+            {!compact && (
+              <div className="radial-caption">
+                <strong>{metric.area.name}</strong>
+                <span>
+                  {tx(locale, "actual")}: {percent(metric.actual, locale)}
+                </span>
+                <span>
+                  {tx(locale, "expected")}: {percent(metric.expected, locale)}
+                </span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  return <Radar metrics={metrics} locale={locale} compact={compact} />;
+}
+
 function Radar({
   metrics,
   locale,
@@ -2490,7 +2567,9 @@ function Radar({
     };
   });
   return (
-    <div className={`radar-scroll${compact ? " radar-compact" : ""}`}>
+    <div
+      className={`life-visualization radar-scroll${compact ? " radar-compact" : ""}`}
+    >
       <svg
         className="radar"
         viewBox={`0 0 ${size} ${size}`}
