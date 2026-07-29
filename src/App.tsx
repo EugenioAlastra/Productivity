@@ -681,6 +681,11 @@ function Workspace({
         >
           {syncLabel(syncState, locale)}
         </button>
+        {syncState.status === "error" && syncState.message && (
+          <small className="sync-error" role="alert">
+            {syncState.message}
+          </small>
+        )}
         <nav>
           {nav.map((item) => (
             <Nav
@@ -2382,17 +2387,13 @@ function FinanceVoiceDialog({
     setTranscript(value);
     setDrafts(parseFinancialMovements(value, currency));
   };
-  const listen = async () => {
+  const listen = () => {
     if (!window.isSecureContext) {
       setMessage(
         locale === "es"
           ? "El micrófono requiere HTTPS o localhost."
           : "The microphone requires HTTPS or localhost.",
       );
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage(tx(locale, "voiceUnavailable"));
       return;
     }
     const Speech =
@@ -2402,25 +2403,11 @@ function FinanceVoiceDialog({
       setMessage(tx(locale, "voiceUnavailable"));
       return;
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-    } catch (error) {
-      const denied = error instanceof DOMException && error.name === "NotAllowedError";
-      setMessage(
-        denied
-          ? locale === "es"
-            ? "Permiso de micrófono rechazado. Habilitalo en el navegador o escribí la transcripción."
-            : "Microphone permission was denied. Enable it in the browser or type the transcript."
-          : tx(locale, "voiceError"),
-      );
-      return;
-    }
     const recognition = new Speech();
     recognitionRef.current = recognition;
     recognition.lang = locale === "es" ? "es-AR" : "en-US";
     recognition.interimResults = false;
-    recognition.continuous = true;
+    recognition.continuous = false;
     recognition.onstart = () => setRecording(true);
     recognition.onend = () => {
       setRecording(false);
@@ -2435,13 +2422,25 @@ function FinanceVoiceDialog({
       );
     recognition.onerror = (event) => {
       setRecording(false);
-      setMessage(
-        event.error === "not-allowed"
-          ? locale === "es"
-            ? "Permiso de micrófono rechazado."
-            : "Microphone permission was denied."
-          : tx(locale, "voiceError"),
-      );
+      const explanations: Record<string, string> = {
+        "not-allowed":
+          locale === "es"
+            ? "Permiso de micrófono rechazado. Habilitalo en la configuración del navegador."
+            : "Microphone permission was denied. Enable it in browser settings.",
+        "audio-capture":
+          locale === "es"
+            ? "Chrome no encuentra un micrófono disponible."
+            : "Chrome cannot find an available microphone.",
+        network:
+          locale === "es"
+            ? "El servicio de reconocimiento de Chrome no tiene conexión."
+            : "Chrome speech recognition has no network connection.",
+        "no-speech":
+          locale === "es"
+            ? "No se detectó voz. Acercate al micrófono y volvé a grabar."
+            : "No speech was detected. Move closer to the microphone and retry.",
+      };
+      setMessage(explanations[event.error] ?? `${tx(locale, "voiceError")} (${event.error})`);
     };
     try {
       recognition.start();
@@ -2490,7 +2489,7 @@ function FinanceVoiceDialog({
         <h2>{tx(locale, "voice")}</h2>
         <button
           className="primary fit"
-          onClick={recording ? stop : () => void listen()}
+          onClick={recording ? stop : listen}
         >
           <Volume2 />
           {tx(locale, recording ? "stopListening" : "listen")}

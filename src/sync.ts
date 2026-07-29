@@ -63,3 +63,16 @@ export function tombstone<T>(
 export function migrationKey(ownerId: string, databaseVersion: number) {
   return `${ownerId}:dexie-v${databaseVersion}`;
 }
+
+export function remoteRecordId(entityType: string, localId: string) {
+  const input = `${entityType}:${localId}`;
+  const words = [2166136261, 2246822507, 3266489909, 668265263];
+  for (let word = 0; word < words.length; word++) {
+    for (let index = 0; index < input.length; index++) {
+      words[word] ^= input.charCodeAt(index) + word * 31;
+      words[word] = Math.imul(words[word], 16777619 + word * 2) >>> 0;
+    }
+  }
+  const hex = words.map((value) => value.toString(16).padStart(8, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}

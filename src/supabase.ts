@@ -2,6 +2,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { db, SYNC_ENTITY_TABLES, withoutSyncHooks } from "./db";
 import {
   migrationKey,
+  remoteRecordId,
   resolveLastWriteWins,
   type LocalSyncRecord,
   type SyncRecord,
@@ -159,7 +160,7 @@ async function pushPending(ownerId: string) {
   const rows = pending.map((record) => ({
     owner_id: ownerId,
     entity_type: record.entityType,
-    id: record.id,
+    id: remoteRecordId(record.entityType, record.id),
     payload: record.payload,
     created_at: record.createdAt,
     updated_at: record.updatedAt,
@@ -186,9 +187,9 @@ async function pullRemote(ownerId: string) {
   if (error) throw error;
   for (const row of data ?? []) {
     const remote: LocalSyncRecord = {
-      key: `${row.entity_type}:${row.id}`,
+      key: `${row.entity_type}:${String(row.payload?.id ?? row.id)}`,
       entityType: row.entity_type,
-      id: row.id,
+      id: String(row.payload?.id ?? row.id),
       ownerId: row.owner_id,
       payload: row.payload,
       createdAt: row.created_at,

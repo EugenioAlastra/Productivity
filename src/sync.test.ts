@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   migrationKey,
   pendingRecord,
+  remoteRecordId,
   resolveLastWriteWins,
   tombstone,
 } from "./sync";
@@ -29,5 +30,14 @@ describe("sincronización local-first", () => {
 
   it("genera una clave de migración idempotente", () => {
     expect(migrationKey("owner", 6)).toBe("owner:dexie-v6");
+  });
+
+  it("convierte IDs locales históricos en UUID remotos deterministas", () => {
+    const first = remoteRecordId("profiles", "local-user");
+    expect(first).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(remoteRecordId("profiles", "local-user")).toBe(first);
+    expect(remoteRecordId("areas", "local-user")).not.toBe(first);
   });
 });
