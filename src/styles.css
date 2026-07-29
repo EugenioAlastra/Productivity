@@ -390,7 +390,7 @@ html { font-size: 15px }
 .compact-cards, .compact-ui .settings-grid, .compact-ui .rating-grid { gap: .85rem }
 .compact-hero { padding: clamp(1rem, 2vw, 1.6rem); min-height: 0 }
 .compact-setup { max-width: 720px; padding: 1.25rem }
-.today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: .9rem }
+.today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 42fr 58fr; height: clamp(620px, calc(100vh - 12rem), 760px); gap: .9rem }
 .today-habits { grid-row: span 2 }
 .habit-today-group + .habit-today-group { margin-top: .8rem }
 .habit-today-group h3 { margin: .2rem 0 .35rem; color: var(--muted) }
@@ -403,10 +403,13 @@ html { font-size: 15px }
 .compact-metrics .metric strong { grid-row: 2; font-size: clamp(.82rem, 1.55vw, 1.25rem); line-height: 1.2; overflow-wrap: anywhere }
 .metric.positive strong { color: #62c995 }
 .metric.negative strong { color: #e2848c }
-.overall-summary { display: grid; justify-items: start; align-self: start; height: fit-content; gap: .35rem }
+.finance-summary { display: grid; grid-template-rows: auto 1fr auto; gap: 1rem; min-height: 0 }
+.finance-summary .compact-metrics { align-self: center }
+.finance-summary .toolbar-actions { overflow: visible; flex-wrap: wrap; row-gap: .75rem }
+.overall-summary { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: start; min-height: 0; gap: .35rem; container-type: size }
 .overall-summary h2 { margin: 0 }
 .life-visualization { width: 100%; max-width: 700px; margin: 1rem auto; aspect-ratio: 1 }
-.radar-scroll.radar-compact, .radial-visualization.radar-compact { width: min(100%, 230px); margin: .25rem auto }
+.overall-summary .radar-compact { width: min(100%, calc(100cqh - 5rem)); max-width: none; margin: .25rem auto }
 .radar-compact .radar text { font-size: 17px }
 .radial-visualization { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: center; gap: 1.25rem; }
 .radial-visualization.radar-compact { display: block }
@@ -431,10 +434,14 @@ html { font-size: 15px }
 .modal footer { position:sticky; bottom:-1.4rem; background:var(--surface); padding:.8rem 0; display:flex; flex-wrap:wrap; gap:.55rem }
 @media (max-width: 760px) {
   html { font-size: 14px }
-  .today-summary-grid { grid-template-columns: minmax(0, 1fr) }
+  .today-summary-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto }
   .today-habits { grid-row: auto }
   .finance-summary { order: 2 }
-  .overall-summary { order: 3 }
+  .finance-summary .toolbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch }
+  .finance-summary .toolbar-actions button { width: 100%; min-width: 0; white-space: normal }
+  .finance-summary .toolbar-actions .text-button { grid-column: 1 / -1; justify-self: start; width: auto }
+  .overall-summary { order: 3; container-type: inline-size }
+  .overall-summary .radar-compact { width: min(100%, 330px); max-width: 100%; margin: .5rem auto }
   .compact-metrics .metric { padding-inline: .35rem }
   .compact-metrics .metric strong { font-size: clamp(.72rem, 3vw, 1rem) }
   .radial-visualization { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }

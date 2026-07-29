@@ -66,6 +66,59 @@ test("Today completa y desmarca únicamente hábitos programados", async ({
   await expect(habit).not.toHaveClass(/done/);
 });
 
+test("Today conserva proporciones de escritorio y se apila sin desbordar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await onboard(page);
+  const habits = page.locator(".today-habits");
+  const finance = page.locator(".finance-summary");
+  const overall = page.locator(".overall-summary");
+  const [habitsBox, financeBox, overallBox, wheelBox] = await Promise.all([
+    habits.boundingBox(),
+    finance.boundingBox(),
+    overall.boundingBox(),
+    overall.locator("svg").boundingBox(),
+  ]);
+  expect(habitsBox).not.toBeNull();
+  expect(financeBox).not.toBeNull();
+  expect(overallBox).not.toBeNull();
+  expect(wheelBox).not.toBeNull();
+  expect(Math.abs(habitsBox!.height - (financeBox!.height + overallBox!.height + 14))).toBeLessThan(3);
+  expect(financeBox!.height / habitsBox!.height).toBeGreaterThan(0.37);
+  expect(financeBox!.height / habitsBox!.height).toBeLessThan(0.46);
+  expect(wheelBox!.width).toBeGreaterThan(280);
+
+  for (const width of [320, 360, 390, 412, 430]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [mobileHabits, mobileFinance, mobileOverall, mobileWheel] =
+      await Promise.all([
+        habits.boundingBox(),
+        finance.boundingBox(),
+        overall.boundingBox(),
+        overall.locator("svg").boundingBox(),
+      ]);
+    const pageWidth = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(pageWidth).toBeLessThanOrEqual(width);
+    expect(mobileHabits!.y).toBeLessThan(mobileFinance!.y);
+    expect(mobileFinance!.y).toBeLessThan(mobileOverall!.y);
+    expect(mobileWheel!.width).toBeLessThanOrEqual(mobileOverall!.width);
+    expect(Math.abs(mobileWheel!.width - mobileWheel!.height)).toBeLessThan(2);
+    await expect(
+      finance.getByRole("button", {
+        name: /Record by voice|Dictar movimiento/,
+      }),
+    ).toBeVisible();
+    await expect(
+      finance.getByRole("button", {
+        name: /Add transaction|Registrar movimiento/,
+      }),
+    ).toBeVisible();
+  }
+});
+
 test("Today registra finanzas manualmente y actualiza el mes", async ({
   page,
 }) => {
