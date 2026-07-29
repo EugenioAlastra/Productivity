@@ -241,6 +241,23 @@ export interface FinancialGoal {
   createdAt: string;
 }
 
+export interface UsdHoldings {
+  id: "usd-holdings";
+  savingsMinor: number;
+  updatedAt: string;
+}
+
+export interface UsdInvestment {
+  id: string;
+  name: string;
+  category?: string;
+  investedMinor: number;
+  currentMinor: number;
+  updatedDate: string;
+  note?: string;
+  createdAt: string;
+}
+
 export interface Habit {
   id: string;
   name: string;

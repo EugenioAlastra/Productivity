@@ -21,6 +21,8 @@ import type {
   Quarter,
   SleepLog,
   Task,
+  UsdHoldings,
+  UsdInvestment,
   WellbeingLog,
   WorkoutRoutine,
 } from "./domain";
@@ -45,6 +47,8 @@ export const SYNC_ENTITY_TABLES = [
   "budgets",
   "financialGoals",
   "areaProgressSnapshots",
+  "usdHoldings",
+  "usdInvestments",
 ] as const;
 
 let suppressSyncHooks = false;
@@ -80,6 +84,8 @@ class ProductivityDatabase extends Dexie {
   financialGoals!: EntityTable<FinancialGoal, "id">;
   areaProgressSnapshots!: EntityTable<AreaProgressSnapshot, "id">;
   syncRecords!: EntityTable<LocalSyncRecord, "key">;
+  usdHoldings!: EntityTable<UsdHoldings, "id">;
+  usdInvestments!: EntityTable<UsdInvestment, "id">;
 
   constructor() {
     super("productivity-local");
@@ -253,6 +259,10 @@ class ProductivityDatabase extends Dexie {
     this.version(7).stores({
       syncRecords:
         "key, entityType, id, ownerId, syncStatus, updatedAt, deletedAt",
+    });
+    this.version(8).stores({
+      usdHoldings: "id, updatedAt",
+      usdInvestments: "id, name, category, updatedDate, createdAt",
     });
     this.installSyncHooks();
   }

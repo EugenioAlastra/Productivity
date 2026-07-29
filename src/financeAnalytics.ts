@@ -1,0 +1,57 @@
+import type {
+  FinancialTransaction,
+  UsdHoldings,
+  UsdInvestment,
+} from "./domain";
+
+export interface DistributionItem {
+  category: string;
+  amountMinor: number;
+  percentage: number;
+}
+
+export function categoryDistribution(
+  items: FinancialTransaction[],
+  type: FinancialTransaction["type"],
+): DistributionItem[] {
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    if (item.type !== type) continue;
+    const category = item.categoryName?.trim() || "Uncategorized";
+    totals.set(category, (totals.get(category) ?? 0) + item.amountMinor);
+  }
+  const total = [...totals.values()].reduce((sum, value) => sum + value, 0);
+  return [...totals]
+    .map(([category, amountMinor]) => ({
+      category,
+      amountMinor,
+      percentage: total ? (amountMinor / total) * 100 : 0,
+    }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
+export function usdHoldingsSummary(
+  holdings: UsdHoldings | undefined,
+  investments: UsdInvestment[],
+) {
+  const savings = holdings?.savingsMinor ?? 0;
+  const investedCapital = investments.reduce(
+    (sum, investment) => sum + investment.investedMinor,
+    0,
+  );
+  const currentInvestments = investments.reduce(
+    (sum, investment) => sum + investment.currentMinor,
+    0,
+  );
+  return {
+    savings,
+    investedCapital,
+    currentInvestments,
+    gainLoss: currentInvestments - investedCapital,
+    totalHoldings: savings + currentInvestments,
+    lastUpdated: [holdings?.updatedAt, ...investments.map((item) => item.updatedDate)]
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .at(-1),
+  };
+}

@@ -33,6 +33,24 @@ async function addAreaWithGoal(page: Page, area: string, goal: string) {
     .click();
 }
 
+async function addMovement(
+  page: Page,
+  type: "income" | "expense",
+  amount: string,
+  category: string,
+) {
+  await page
+    .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
+    .click();
+  await page.getByLabel(/Type|Tipo/).selectOption(type);
+  await page.getByLabel(/Amount|Importe/).fill(amount);
+  await page.getByLabel(/Category|Categoría/).fill(category);
+  await page.getByLabel(/Description|Descripción/).fill(category);
+  await page
+    .getByRole("button", { name: /Confirm transaction|Confirmar movimiento/ })
+    .click();
+}
+
 test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
   page,
   isMobile,
@@ -255,7 +273,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(70);
+  ).toBe(80);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -314,11 +332,6 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
     expect(Math.abs(mobileWheel!.width - mobileWheel!.height)).toBeLessThan(2);
     await expect(
       finance.getByRole("button", {
-        name: /Dictate transactions|Dictar movimientos/,
-      }),
-    ).toBeVisible();
-    await expect(
-      finance.getByRole("button", {
         name: /Add transaction|Registrar movimiento/,
       }),
     ).toBeVisible();
@@ -355,70 +368,85 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
   expect(new Set(metricLayout.map((item) => item.width)).size).toBe(1);
 });
 
-test("dictado financiero interpreta texto y exige confirmación", async ({
+test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async ({
   page,
 }) => {
   await onboard(page);
-  await page
-    .getByRole("button", { name: /Dictate transactions|Dictar movimientos/ })
-    .click();
-  await page
-    .getByLabel(/Dictated or typed text|Texto dictado o escrito/)
-    .fill("Gasté 10.000 pesos en comida y recibí 100.000 pesos del sueldo");
-  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
-  await page
-    .getByRole("button", {
-      name: /Interpret transactions|Interpretar movimientos/,
-    })
-    .click();
-  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(2);
-  await page.getByRole("button", { name: /Cancel|Cancelar/ }).click();
-  await expect(page.getByText(/90[.,]000/)).toHaveCount(0);
-});
-
-test("dictado financiero muestra, edita y guarda diez movimientos", async ({
-  page,
-}) => {
-  await onboard(page);
-  await page
-    .getByRole("button", { name: /Dictate transactions|Dictar movimientos/ })
-    .click();
-  await page
-    .getByLabel(/Dictated or typed text|Texto dictado o escrito/)
-    .fill(
-      [
-        "Recibí 10 mil de salario",
-        "gasté 1 mil en comida",
-        "me regalaron 2 mil",
-        "pagué 3 mil en combustible",
-        "vendí algo por 4 mil",
-        "compré café por 5 mil",
-        "me depositaron 6 mil",
-        "aboné 7 mil en comida",
-        "gané 8 mil",
-        "desembolsé 9 mil en ropa",
-      ].join("; "),
-    );
-  await page
-    .getByRole("button", {
-      name: /Interpret transactions|Interpretar movimientos/,
-    })
-    .click();
-  await expect(
-    page.getByText(/10 (transactions detected|movimientos detectados)/),
-  ).toBeVisible();
-  const amounts = page.getByLabel(/Amount|Importe/);
-  await expect(amounts).toHaveCount(10);
-  await amounts.nth(5).fill("5500");
-  await expect(amounts).toHaveCount(10);
-  await page
-    .getByRole("button", { name: /Confirm all|Confirmar todos/ })
-    .click();
   await page
     .getByRole("button", { name: /Finance|Finanzas/ })
     .last()
     .click();
-  await expect(page.locator(".stat-row")).toHaveCount(10);
+
+  await addMovement(page, "expense", "100", "Comida");
+  await addMovement(page, "expense", "300", "Transporte");
+  await addMovement(page, "income", "1000", "Sueldo");
+
+  const incomeChart = page
+    .locator(".finance-chart")
+    .filter({ has: page.getByRole("heading", { name: /Income distribution|Distribución de ingresos/ }) });
+  const expenseChart = page
+    .locator(".finance-chart")
+    .filter({ has: page.getByRole("heading", { name: /Expense distribution|Distribución de gastos/ }) });
+  await expect(incomeChart.getByRole("button", { name: /Sueldo/ })).toBeVisible();
+  await expect(expenseChart.getByRole("button", { name: /Comida.*25%/ })).toBeVisible();
+  await expect(expenseChart.getByRole("button", { name: /Transporte.*75%/ })).toBeVisible();
+
+  const movements = page
+    .locator("section.panel")
+    .filter({ has: page.getByRole("heading", { name: /Transactions|Movimientos/ }) });
+  const foodRow = movements.locator(".stat-row", { hasText: "Comida" });
+  await foodRow.getByRole("button", { name: /Edit|Editar/ }).click();
+  await page.getByLabel(/Amount|Importe/).fill("200");
+  await page.getByLabel(/Category|Categoría/).fill("Alimentos");
+  await page.getByLabel(/Description|Descripción/).fill("Alimentos");
+  await page
+    .getByRole("button", { name: /Confirm transaction|Confirmar movimiento/ })
+    .click();
+  await expect(expenseChart.getByRole("button", { name: /Alimentos.*40%/ })).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await movements
+    .locator(".stat-row", { hasText: "Transporte" })
+    .getByRole("button", { name: /Delete|Eliminar/ })
+    .click();
+  await expect(expenseChart.getByRole("button", { name: /Transporte/ })).toHaveCount(0);
+
+  await page.getByLabel(/USD savings|Dólares ahorrados/).fill("1200");
+  await page.locator(".usd-holdings").getByRole("button", { name: /Save|Guardar/ }).click();
+  await page.getByRole("button", { name: /Add investment|Añadir inversión/ }).click();
+  await page.getByLabel(/Name|Nombre/).fill("ETF global");
+  await page.getByLabel(/Invested capital|Capital invertido/).fill("500");
+  await page.getByLabel(/Current value|Valor actual/).fill("575");
+  await page.locator(".modal").getByRole("button", { name: /Save|Guardar/ }).click();
+  const holdings = page.locator(".usd-holdings");
+  await expect(holdings.getByText("ETF global")).toBeVisible();
+  await expect(holdings.getByText(/1[.,]775/)).toBeVisible();
+  await expect(holdings.getByText(/\$75\.00$/)).toBeVisible();
+  const investmentRow = holdings.locator(".stat-row", { hasText: "ETF global" });
+  await investmentRow.getByRole("button", { name: /Edit|Editar/ }).click();
+  await page.getByLabel(/Current value|Valor actual/).fill("600");
+  await page.locator(".modal").getByRole("button", { name: /Save|Guardar/ }).click();
+  await expect(holdings.getByText(/1[.,]800/)).toBeVisible();
+  await expect(holdings.getByText(/\$100\.00$/)).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await investmentRow
+    .getByRole("button", { name: /Delete|Eliminar/ })
+    .click();
+  await expect(holdings.getByText(/No investments recorded|Sin inversiones registradas/)).toBeVisible();
+  await expect(holdings.getByText(/\$1[.,]200\.00$/)).toHaveCount(2);
+
+  const currentMonth = new Date().getMonth() + 1;
+  const emptyMonth = currentMonth === 1 ? 2 : 1;
+  await page.getByLabel(/Month|Mes/).selectOption(String(emptyMonth));
+  await expect(page.getByText(/No income recorded|Sin ingresos registrados/)).toBeVisible();
+  await expect(page.getByText(/No expenses recorded|Sin gastos registrados/)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chartBoxes = await page.locator(".finance-chart").evaluateAll((charts) =>
+    charts.map((chart) => chart.getBoundingClientRect()),
+  );
+  expect(chartBoxes[1].top).toBeGreaterThan(chartBoxes[0].bottom);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test("Goals usa selector trimestral y objetivos sin peso editable", async ({

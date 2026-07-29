@@ -91,3 +91,10 @@
 - La última escritura válida prevalece. Un `deletedAt` posterior prevalece sobre una copia activa y evita resurrecciones.
 - `productivity_migrations` registra `owner:dexie-vN` para que la carga inicial sea idempotente.
 - El esquema remoto está en `docs/backend/supabase.sql`. La escritura remota y migración no se activan hasta disponer de autenticación y RLS verificadas.
+
+## Migración v8
+
+- `UsdHoldings` conserva el ahorro manual en USD y su fecha de actualización.
+- `UsdInvestment` conserva nombre, categoría opcional, capital invertido, valor actual, fecha de actualización y nota opcional.
+- Ambas entidades permanecen separadas de `FinancialTransaction`; no existe conversión automática entre ARS y USD.
+- La migración es aditiva y conserva todos los movimientos existentes.

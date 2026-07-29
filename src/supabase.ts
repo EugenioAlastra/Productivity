@@ -120,7 +120,7 @@ async function synchronizeNow() {
 }
 
 async function migrateLocalOnce(ownerId: string) {
-  const key = migrationKey(ownerId, 7);
+  const key = migrationKey(ownerId, 8);
   const { data, error } = await supabase!
     .from("productivity_migrations")
     .select("migration_key")

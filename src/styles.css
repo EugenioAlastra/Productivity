@@ -284,7 +284,6 @@ textarea { min-height: 130px; resize: vertical; }
 .month-strip button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--accent); }
 .month-strip button[aria-current="date"] { color: #17140c; background: var(--accent); border-color: var(--accent); font-weight: 750; box-shadow: 0 5px 18px color-mix(in srgb, var(--accent), transparent 70%); }
 .month-strip button:disabled { opacity: .35; cursor: not-allowed; }
-.finance-voice small { color: var(--accent); }
 
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(115px, 1fr)); overflow-x: auto; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
 .day-column { min-height: 480px; border-right: 1px solid var(--border); padding: 12px; }
@@ -396,8 +395,6 @@ html { font-size: 15px }
 .sync-indicator.error { color:#e2848c }
 .sync-indicator.pending,.sync-indicator.syncing { color:var(--accent) }
 .sync-error { display:block; margin:-.55rem .25rem .8rem; color:#e2848c; overflow-wrap:anywhere }
-.dictation-input { min-height: 180px }
-.voice-preview-list { display:grid; gap:.8rem; max-height:min(58vh,620px); overflow-y:auto; padding-right:.25rem }
 .today-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 42fr 58fr; height: clamp(620px, calc(100vh - 12rem), 760px); gap: .9rem }
 .today-habits { grid-row: span 2 }
 .habit-today-group + .habit-today-group { margin-top: .8rem }
@@ -409,6 +406,23 @@ html { font-size: 15px }
 .compact-metrics .metric { padding: .7rem; min-width: 0; display: grid; align-content: start; gap: .3rem }
 .compact-metrics .metric span { grid-row: 1; color: var(--muted); white-space: nowrap }
 .compact-metrics .metric strong { grid-row: 2; font-size: clamp(.82rem, 1.55vw, 1.25rem); line-height: 1.2; overflow-wrap: anywhere }
+.finance-period { display:flex; gap:.8rem; align-items:end; margin-bottom:1rem }
+.finance-period label { max-width:150px }
+.finance-chart-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1rem 0 }
+.finance-chart { min-width:0 }
+.pie-layout { display:grid; grid-template-columns:minmax(150px,220px) minmax(0,1fr); gap:1rem; align-items:center }
+.pie-layout svg { width:100%; aspect-ratio:1 }
+.pie-layout path { cursor:pointer; stroke:var(--surface); stroke-width:1.5 }
+.pie-layout path:focus { outline:none; stroke:var(--text); stroke-width:3 }
+.pie-legend { display:grid; gap:.35rem; max-height:230px; overflow-y:auto }
+.pie-legend-row { display:grid; grid-template-columns:12px minmax(0,1fr) auto auto; gap:.45rem; align-items:center; padding:.35rem; border:0; background:transparent; text-align:left }
+.pie-legend-row i { width:10px; height:10px; border-radius:50% }
+.pie-legend-row small { color:var(--muted) }
+.pie-detail { grid-column:1/-1; margin:0; text-align:center }
+.usd-holdings { margin:1rem 0 }
+.usd-savings-editor { display:flex; gap:.75rem; align-items:end; max-width:420px }
+.holdings-metrics { grid-template-columns:repeat(5,minmax(0,1fr)); margin:1rem 0 }
+.investment-list { display:grid; gap:.4rem }
 .metric.positive strong { color: #62c995 }
 .metric.negative strong { color: #e2848c }
 .finance-summary { display: grid; grid-template-rows: auto 1fr auto; gap: 1rem; min-height: 0 }
@@ -458,4 +472,15 @@ html { font-size: 15px }
   .quarter-strip button { flex: 0 0 135px }
   .radar-scroll:not(.radar-compact) { width: min(100%, calc(100vw - 1.6rem)) }
   .compact-ui .workspace { padding: .85rem .8rem 5.5rem }
+  .finance-chart-grid { grid-template-columns:1fr }
+  .pie-layout { grid-template-columns:minmax(130px,190px) minmax(0,1fr) }
+  .holdings-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .usd-savings-editor { align-items:stretch; flex-direction:column }
+}
+@media (max-width: 520px) {
+  .finance-period { align-items:stretch; flex-direction:column }
+  .finance-period label { max-width:none }
+  .pie-layout { grid-template-columns:1fr }
+  .pie-layout svg { width:min(100%,220px); justify-self:center }
+  .pie-detail { grid-column:auto }
 }

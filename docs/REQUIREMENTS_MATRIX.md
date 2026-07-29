@@ -17,7 +17,7 @@
 | R-013 | Bloque R2 | Pestaña global de tareas | Alcance retirado | R2 | Alta | RETIRADO EN R5 | Tabla histórica conservada | ADR-007 |
 | R-014 | Bloque R2 | Planificación anual por cuatro trimestres e hitos | MVP ampliado | R2 | Alta | IMPLEMENTADO PARCIALMENTE | Selector anual/trimestral y tablas de planes/hitos | Revisión guiada de cierre trimestral pendiente |
 | R-015 | Bloque R2 | Rueda de la vida mensual manual | MVP ampliado | R2 | Alta | IMPLEMENTADO | Radar responsive, snapshots y ratings locales | Comparación histórica ampliada pendiente |
-| R-016 | Bloque R3 | Movimientos financieros por voz con confirmación | MVP ampliado | R3 | Alta | SUPERSEDIDO POR R-028 | Implementación Web Speech retirada | Dictado nativo mediante campo de texto |
+| R-016 | Bloque R3 | Movimientos financieros por voz con confirmación | Alcance retirado | R3 | Alta | RETIRADO EN R8 | Código, UI, parser y pruebas eliminados | Registro exclusivamente manual; ADR-009 |
 | R-017 | Bloque R3 | Gestión segura de áreas y snapshots históricos | MVP ampliado | R3 | Alta | IMPLEMENTADO | Inventario, archivo, reasignación, doble confirmación y transacciones | Snapshots mensuales se conservan |
 | R-018 | Bloque R3 | Selector visual mensual de rueda de la vida | MVP ampliado | R3 | Alta | IMPLEMENTADO | Pastillas, auto-centrado, teclado y bloqueo futuro | ADR-005 |
 | R-019 | Bloque R4 | Progreso objetivo ponderado y curva esperada por fechas | MVP ampliado | R4 | Alta | IMPLEMENTADO | `src/domain.ts`, pruebas deterministas y radar automático | ADR-006 |
@@ -29,5 +29,8 @@
 | R-025 | Bloque R5 | Navegación final de seis destinos e interfaz compacta | Transversal | R5 | Alta | VERIFICADO | E2E responsive y tokens compactos | ADR-007 |
 | R-026 | Bloque R5 | i18n completa del alcance visible restante | Transversal | R5 | Alta | VERIFICADO | diccionario único, Intl y E2E | ADR-007 |
 | R-027 | Solicitud 29/07/2026 | Sincronización privada bidireccional single-user | Transversal | R7 | Crítica | IMPLEMENTADO LOCALMENTE / BLOQUEADO REMOTO | Cola Dexie v7, Auth, push/pull, Realtime, LWW, tombstones; tablas y RLS verificadas por API | Deshabilitar signup, migrar ID a text y probar dos dispositivos; ADR-008 |
-| R-028 | Solicitud 29/07/2026 | Dictado nativo mediante texto, múltiples movimientos y confirmación | MVP ampliado | R6 | Crítica | VERIFICADO LOCALMENTE | Array dinámico, IDs temporales, validación anclas/importes/movimientos, 31 pruebas de dominio y E2E de diez movimientos móvil/escritorio | Prueba física de Gboard y Windows + H pendiente |
+| R-028 | Solicitud 29/07/2026 | Dictado nativo mediante texto, múltiples movimientos y confirmación | Alcance retirado | R6 | Crítica | RETIRADO EN R8 | Código, UI, parser y pruebas eliminados | Registro exclusivamente manual; ADR-009 |
 | R-029 | Solicitud 29/07/2026 | Toda fecha visible en DD/MM/AAAA | Transversal | R6 | Crítica | IMPLEMENTADO LOCALMENTE | `src/dates.ts`, campos accesibles y pruebas | Auditoría E2E visual pendiente |
+| R-030 | Solicitud actual | Registro de transacciones exclusivamente manual | MVP | R8 | Crítica | IMPLEMENTADO | Formulario CRUD sin micrófono, transcripción ni API paga | ADR-009 |
+| R-031 | Solicitud actual | Gráficos mensuales de ingresos y gastos por categoría | MVP ampliado | R8 | Alta | IMPLEMENTADO | Agregación probada, SVG interactivo, vacío, selector de periodo y E2E responsive | ADR-009 |
+| R-032 | Solicitud actual | Patrimonio USD manual y separado de movimientos ARS | MVP ampliado | R8 | Alta | IMPLEMENTADO | Dexie v8, CRUD de inversiones y cálculos unitarios/E2E | Sin conversión ni cotización; ADR-009 |

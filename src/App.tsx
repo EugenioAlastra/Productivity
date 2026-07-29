@@ -31,13 +31,14 @@ import type {
   Profile,
   Project,
   Theme,
+  UsdHoldings,
+  UsdInvestment,
 } from "./domain";
 import {
   equalWeights,
   expectedQuarterProgress,
   financialSummary,
   isHabitScheduled,
-  isValidFinancialClassification,
   localDate,
   objectiveProgress,
   progressStatus,
@@ -45,10 +46,10 @@ import {
   quartersForYear,
 } from "./domain";
 import {
-  analyzeFinancialMovements,
-  parseFinancialSpeech,
-  type FinancialVoiceDraft,
-} from "./financeVoice";
+  categoryDistribution,
+  usdHoldingsSummary,
+  type DistributionItem,
+} from "./financeAnalytics";
 import { formatDisplayDate, parseDisplayDate } from "./dates";
 import {
   currentSyncState,
@@ -92,8 +93,8 @@ const copy = {
     income: "Ingresos",
     expenses: "Gastos",
     balance: "Balance",
-    voice: "Dictar movimientos",
     addTransaction: "Registrar movimiento",
+    editMovement: "Editar movimiento",
     viewFinance: "Ver finanzas",
     overall: "Estado general",
     actual: "Progreso real",
@@ -137,6 +138,28 @@ const copy = {
       "Registro descriptivo sin conexión bancaria ni asesoramiento financiero.",
     movements: "Movimientos",
     noMovements: "Todavía no hay movimientos.",
+    month: "Mes",
+    year: "Año",
+    incomeDistribution: "Distribución de ingresos",
+    expenseDistribution: "Distribución de gastos",
+    noIncomeRecorded: "Sin ingresos registrados",
+    noExpensesRecorded: "Sin gastos registrados",
+    usdHoldings: "Patrimonio en dólares",
+    usdSavings: "Dólares ahorrados",
+    usdInvestments: "Dólares invertidos",
+    investedCapital: "Capital invertido",
+    currentValue: "Valor actual",
+    gain: "Ganancia",
+    loss: "Pérdida",
+    totalHoldings: "Patrimonio total",
+    lastUpdated: "Última actualización",
+    addInvestment: "Añadir inversión",
+    editInvestment: "Editar inversión",
+    noInvestments: "Sin inversiones registradas",
+    investmentType: "Tipo o categoría",
+    note: "Nota opcional",
+    usdManualNotice:
+      "Valores cargados manualmente; pueden no representar una cotización o valuación en tiempo real.",
     duplicate: "Duplicar",
     progressByArea: "Progreso por áreas",
     howCalculated: "¿Cómo se calcula?",
@@ -190,22 +213,6 @@ const copy = {
     descriptionField: "Descripción",
     payment: "Medio de pago",
     confirmMovement: "Confirmar movimiento",
-    transcript: "Texto dictado o escrito",
-    preview: "Vista previa editable",
-    interpretMovements: "Interpretar movimientos",
-    backToText: "Volver al texto",
-    androidDictation:
-      "Tocá el micrófono de tu teclado y dictá uno o varios movimientos.",
-    windowsDictation:
-      "Presioná Windows + H y dictá uno o varios movimientos.",
-    dictationCorrection:
-      "Podés escribir o corregir el texto antes de interpretarlo.",
-    unassociatedAmount:
-      "Detectamos un importe que todavía no pudimos asociar.",
-    addMissingMovement: "Agregar movimiento faltante",
-    movementsDetected: "movimientos detectados",
-    interpretationCounts: "Anclas / importes / movimientos",
-    confirmAll: "Confirmar todos",
     confirm: "Confirmar",
     fixed: "Fijo",
     variable: "Variable",
@@ -242,8 +249,8 @@ const copy = {
     income: "Income",
     expenses: "Expenses",
     balance: "Balance",
-    voice: "Dictate transactions",
     addTransaction: "Add transaction",
+    editMovement: "Edit transaction",
     viewFinance: "View finance",
     overall: "Overall status",
     actual: "Actual progress",
@@ -287,6 +294,28 @@ const copy = {
       "Descriptive records without bank connections or financial advice.",
     movements: "Transactions",
     noMovements: "There are no transactions yet.",
+    month: "Month",
+    year: "Year",
+    incomeDistribution: "Income distribution",
+    expenseDistribution: "Expense distribution",
+    noIncomeRecorded: "No income recorded",
+    noExpensesRecorded: "No expenses recorded",
+    usdHoldings: "USD holdings",
+    usdSavings: "USD savings",
+    usdInvestments: "USD investments",
+    investedCapital: "Invested capital",
+    currentValue: "Current value",
+    gain: "Gain",
+    loss: "Loss",
+    totalHoldings: "Total holdings",
+    lastUpdated: "Last updated",
+    addInvestment: "Add investment",
+    editInvestment: "Edit investment",
+    noInvestments: "No investments recorded",
+    investmentType: "Type or category",
+    note: "Optional note",
+    usdManualNotice:
+      "Values are entered manually and may not represent real-time prices or valuations.",
     duplicate: "Duplicate",
     progressByArea: "Progress by area",
     howCalculated: "How is it calculated?",
@@ -340,22 +369,6 @@ const copy = {
     descriptionField: "Description",
     payment: "Payment method",
     confirmMovement: "Confirm transaction",
-    transcript: "Dictated or typed text",
-    preview: "Editable preview",
-    interpretMovements: "Interpret transactions",
-    backToText: "Back to text",
-    androidDictation:
-      "Tap your keyboard microphone and dictate one or more transactions.",
-    windowsDictation:
-      "Press Windows + H and dictate one or more transactions.",
-    dictationCorrection:
-      "You can type or correct the text before interpreting it.",
-    unassociatedAmount:
-      "We detected an amount that could not be associated yet.",
-    addMissingMovement: "Add missing transaction",
-    movementsDetected: "transactions detected",
-    interpretationCounts: "Anchors / amounts / transactions",
-    confirmAll: "Confirm all",
     confirm: "Confirm",
     fixed: "Fixed",
     variable: "Variable",
@@ -633,8 +646,12 @@ function Workspace({
     quarter: ReturnType<typeof quarterFor>;
   }>();
   const [habitDialog, setHabitDialog] = useState<Habit | "new">();
-  const [movementDialog, setMovementDialog] = useState(false);
-  const [voiceDialog, setVoiceDialog] = useState(false);
+  const [movementDialog, setMovementDialog] = useState<
+    FinancialTransaction | "new"
+  >();
+  const [investmentDialog, setInvestmentDialog] = useState<
+    UsdInvestment | "new"
+  >();
   const areas =
     useLiveQuery(
       () => db.areas.filter((area) => !area.archived).toArray(),
@@ -653,6 +670,8 @@ function Workspace({
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
   const finances =
     useLiveQuery(() => db.financialTransactions.toArray(), []) ?? [];
+  const usdHoldings = useLiveQuery(() => db.usdHoldings.get("usd-holdings"), []);
+  const usdInvestments = useLiveQuery(() => db.usdInvestments.toArray(), []) ?? [];
   const quarter = quarterFor();
   useEffect(() => {
     const theme =
@@ -730,8 +749,7 @@ function Workspace({
             finances={finances}
             quarter={quarter}
             onHabit={() => setHabitDialog("new")}
-            onManual={() => setMovementDialog(true)}
-            onVoice={() => setVoiceDialog(true)}
+            onManual={() => setMovementDialog("new")}
             onNavigate={go}
           />
         )}
@@ -762,8 +780,11 @@ function Workspace({
             locale={locale}
             profile={profile}
             items={finances}
-            onManual={() => setMovementDialog(true)}
-            onVoice={() => setVoiceDialog(true)}
+            holdings={usdHoldings}
+            investments={usdInvestments}
+            onManual={() => setMovementDialog("new")}
+            onEdit={setMovementDialog}
+            onInvestment={setInvestmentDialog}
           />
         )}
         {tab === "progress" && (
@@ -841,14 +862,17 @@ function Workspace({
         <MovementDialog
           locale={locale}
           currency={profile.currency ?? "ARS"}
-          onClose={() => setMovementDialog(false)}
+          existing={movementDialog === "new" ? undefined : movementDialog}
+          onClose={() => setMovementDialog(undefined)}
         />
       )}
-      {voiceDialog && (
-        <FinanceVoiceDialog
+      {investmentDialog && (
+        <InvestmentDialog
           locale={locale}
-          currency={profile.currency ?? "ARS"}
-          onClose={() => setVoiceDialog(false)}
+          existing={
+            investmentDialog === "new" ? undefined : investmentDialog
+          }
+          onClose={() => setInvestmentDialog(undefined)}
         />
       )}
     </div>
@@ -891,7 +915,6 @@ function Today({
   quarter,
   onHabit,
   onManual,
-  onVoice,
   onNavigate,
 }: {
   profile: Profile;
@@ -903,7 +926,6 @@ function Today({
   quarter: ReturnType<typeof quarterFor>;
   onHabit: () => void;
   onManual: () => void;
-  onVoice: () => void;
   onNavigate: (tab: Tab) => void;
 }) {
   const locale = profile.language;
@@ -1007,11 +1029,7 @@ function Today({
             />
           </div>
           <div className="toolbar-actions">
-            <button className="primary" onClick={onVoice}>
-              <Volume2 />
-              {tx(locale, "voice")}
-            </button>
-            <button className="ghost" onClick={onManual}>
+            <button className="primary" onClick={onManual}>
               <CirclePlus />
               {tx(locale, "addTransaction")}
             </button>
@@ -1491,17 +1509,33 @@ function FinancePage({
   locale,
   profile,
   items,
+  holdings,
+  investments,
   onManual,
-  onVoice,
+  onEdit,
+  onInvestment,
 }: {
   locale: Locale;
   profile: Profile;
   items: FinancialTransaction[];
+  holdings?: UsdHoldings;
+  investments: UsdInvestment[];
   onManual: () => void;
-  onVoice: () => void;
+  onEdit: (item: FinancialTransaction) => void;
+  onInvestment: (item: UsdInvestment | "new") => void;
 }) {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const periodKey = `${year}-${String(month).padStart(2, "0")}`;
+  const currency = profile.currency ?? "ARS";
   const money = moneyFormatter(locale, profile.currency ?? "ARS");
-  const summary = financialSummary(items);
+  const periodItems = items.filter(
+    (item) => item.date.startsWith(periodKey) && item.currency === currency,
+  );
+  const summary = financialSummary(periodItems);
+  const incomeDistribution = categoryDistribution(periodItems, "income");
+  const expenseDistribution = categoryDistribution(periodItems, "expense");
   return (
     <>
       <header className="page-header compact-header">
@@ -1511,16 +1545,37 @@ function FinancePage({
           <p>{tx(locale, "financeHelp")}</p>
         </div>
         <div className="toolbar-actions">
-          <button className="primary" onClick={onVoice}>
-            <Volume2 />
-            {tx(locale, "voice")}
-          </button>
-          <button className="ghost" onClick={onManual}>
+          <button className="primary" onClick={onManual}>
             <CirclePlus />
             {tx(locale, "addTransaction")}
           </button>
         </div>
       </header>
+      <section className="panel finance-period">
+        <label>
+          {tx(locale, "month")}
+          <select
+            value={month}
+            onChange={(event) => setMonth(Number(event.target.value))}
+          >
+            {Array.from({ length: 12 }, (_, index) => (
+              <option key={index + 1} value={index + 1}>
+                {String(index + 1).padStart(2, "0")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tx(locale, "year")}
+          <input
+            type="number"
+            min="2000"
+            max="2100"
+            value={year}
+            onChange={(event) => setYear(Number(event.target.value))}
+          />
+        </label>
+      </section>
       <div className="metric-grid compact-metrics">
         <Metric
           label={tx(locale, "income")}
@@ -1534,10 +1589,32 @@ function FinancePage({
         />
         <Metric label={tx(locale, "balance")} value={money(summary.balance)} />
       </div>
+      <div className="finance-chart-grid">
+        <DistributionPie
+          locale={locale}
+          title={tx(locale, "incomeDistribution")}
+          empty={tx(locale, "noIncomeRecorded")}
+          items={incomeDistribution}
+          money={money}
+        />
+        <DistributionPie
+          locale={locale}
+          title={tx(locale, "expenseDistribution")}
+          empty={tx(locale, "noExpensesRecorded")}
+          items={expenseDistribution}
+          money={money}
+        />
+      </div>
+      <UsdHoldingsSection
+        locale={locale}
+        holdings={holdings}
+        investments={investments}
+        onInvestment={onInvestment}
+      />
       <section className="panel">
         <h2>{tx(locale, "movements")}</h2>
-        {items.length ? (
-          [...items]
+        {periodItems.length ? (
+          [...periodItems]
             .sort((a, b) => b.date.localeCompare(a.date))
             .map((item) => (
               <div className="stat-row" key={item.id}>
@@ -1553,6 +1630,9 @@ function FinancePage({
                   {item.type === "expense" ? "-" : "+"}
                   {money(item.amountMinor)}
                 </strong>
+                <button className="text-button" onClick={() => onEdit(item)}>
+                  {tx(locale, "edit")}
+                </button>
                 <button
                   className="text-button"
                   onClick={() =>
@@ -1581,6 +1661,221 @@ function FinancePage({
         )}
       </section>
     </>
+  );
+}
+
+const pieColors = [
+  "#c7a75a",
+  "#5b9cf6",
+  "#52b788",
+  "#d66d75",
+  "#a78bfa",
+  "#f59e0b",
+  "#2dd4bf",
+  "#f472b6",
+  "#94a3b8",
+  "#fb7185",
+];
+
+function DistributionPie({
+  locale,
+  title,
+  empty,
+  items,
+  money,
+}: {
+  locale: Locale;
+  title: string;
+  empty: string;
+  items: DistributionItem[];
+  money: (value: number) => string;
+}) {
+  const [selected, setSelected] = useState<DistributionItem>();
+  let angle = -90;
+  return (
+    <section className="panel finance-chart">
+      <h2>{title}</h2>
+      {!items.length ? (
+        <Empty text={empty} />
+      ) : (
+        <div className="pie-layout">
+          <svg viewBox="0 0 200 200" role="img" aria-label={title}>
+            {items.map((item, index) => {
+              const start = angle;
+              const sweep = (item.percentage / 100) * 360;
+              angle += sweep;
+              const path = pieSlicePath(100, 100, 82, start, angle);
+              const detail = `${item.category}: ${money(item.amountMinor)} · ${number(item.percentage, locale)}%`;
+              return (
+                <path
+                  key={item.category}
+                  d={path}
+                  fill={pieColors[index % pieColors.length]}
+                  tabIndex={0}
+                  onClick={() => setSelected(item)}
+                  onFocus={() => setSelected(item)}
+                  aria-label={detail}
+                >
+                  <title>{detail}</title>
+                </path>
+              );
+            })}
+          </svg>
+          <div className="pie-legend">
+            {items.map((item, index) => (
+              <button
+                key={item.category}
+                className="pie-legend-row"
+                onClick={() => setSelected(item)}
+              >
+                <i style={{ background: pieColors[index % pieColors.length] }} />
+                <span>{item.category}</span>
+                <strong>{money(item.amountMinor)}</strong>
+                <small>{number(item.percentage, locale)}%</small>
+              </button>
+            ))}
+          </div>
+          {selected && (
+            <p className="pie-detail" role="status">
+              <strong>{selected.category}</strong> · {money(selected.amountMinor)}{" "}
+              · {number(selected.percentage, locale)}%
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function pieSlicePath(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  startAngle: number,
+  endAngle: number,
+) {
+  if (endAngle - startAngle >= 359.999)
+    return `M ${centerX} ${centerY - radius} A ${radius} ${radius} 0 1 1 ${centerX - 0.01} ${centerY - radius} Z`;
+  const point = (angle: number) => {
+    const radians = (angle * Math.PI) / 180;
+    return [
+      centerX + radius * Math.cos(radians),
+      centerY + radius * Math.sin(radians),
+    ];
+  };
+  const [startX, startY] = point(startAngle);
+  const [endX, endY] = point(endAngle);
+  return `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 ${endAngle - startAngle > 180 ? 1 : 0} 1 ${endX} ${endY} Z`;
+}
+
+function UsdHoldingsSection({
+  locale,
+  holdings,
+  investments,
+  onInvestment,
+}: {
+  locale: Locale;
+  holdings?: UsdHoldings;
+  investments: UsdInvestment[];
+  onInvestment: (item: UsdInvestment | "new") => void;
+}) {
+  const [savings, setSavings] = useState(
+    holdings ? holdings.savingsMinor / 100 : 0,
+  );
+  useEffect(() => {
+    setSavings(holdings ? holdings.savingsMinor / 100 : 0);
+  }, [holdings]);
+  const summary = usdHoldingsSummary(holdings, investments);
+  const usd = moneyFormatter(locale, "USD");
+  return (
+    <section className="panel usd-holdings">
+      <div className="panel-heading">
+        <div>
+          <h2>{tx(locale, "usdHoldings")}</h2>
+          <p>{tx(locale, "usdManualNotice")}</p>
+        </div>
+        <button className="ghost" onClick={() => onInvestment("new")}>
+          <CirclePlus />
+          {tx(locale, "addInvestment")}
+        </button>
+      </div>
+      <div className="usd-savings-editor">
+        <label>
+          {tx(locale, "usdSavings")}
+          <input
+            type="number"
+            min="0"
+            step=".01"
+            value={savings}
+            onChange={(event) => setSavings(Number(event.target.value))}
+          />
+        </label>
+        <button
+          className="primary"
+          onClick={() =>
+            void db.usdHoldings.put({
+              id: "usd-holdings",
+              savingsMinor: Math.round(savings * 100),
+              updatedAt: new Date().toISOString(),
+            })
+          }
+        >
+          {tx(locale, "save")}
+        </button>
+      </div>
+      <div className="metric-grid holdings-metrics">
+        <Metric label={tx(locale, "usdSavings")} value={usd(summary.savings)} />
+        <Metric
+          label={tx(locale, "investedCapital")}
+          value={usd(summary.investedCapital)}
+        />
+        <Metric
+          label={tx(locale, "usdInvestments")}
+          value={usd(summary.currentInvestments)}
+        />
+        <Metric
+          label={summary.gainLoss >= 0 ? tx(locale, "gain") : tx(locale, "loss")}
+          value={usd(Math.abs(summary.gainLoss))}
+          tone={summary.gainLoss >= 0 ? "positive" : "negative"}
+        />
+        <Metric
+          label={tx(locale, "totalHoldings")}
+          value={usd(summary.totalHoldings)}
+        />
+      </div>
+      {summary.lastUpdated && (
+        <p>
+          {tx(locale, "lastUpdated")}: {formatDate(summary.lastUpdated, locale)}
+        </p>
+      )}
+      <div className="investment-list">
+        {investments.length ? investments.map((investment) => (
+          <div className="stat-row" key={investment.id}>
+            <span>
+              <strong>{investment.name}</strong>
+              {investment.category ? ` · ${investment.category}` : ""}
+            </span>
+            <span>{usd(investment.investedMinor)}</span>
+            <strong>{usd(investment.currentMinor)}</strong>
+            <button
+              className="text-button"
+              onClick={() => onInvestment(investment)}
+            >
+              {tx(locale, "edit")}
+            </button>
+            <button
+              className="danger-button"
+              onClick={() =>
+                window.confirm(`${tx(locale, "remove")}?`) &&
+                void db.usdInvestments.delete(investment.id)
+              }
+            >
+              {tx(locale, "remove")}
+            </button>
+          </div>
+        )) : <Empty text={tx(locale, "noInvestments")} />}
+      </div>
+    </section>
   );
 }
 
@@ -2290,22 +2585,28 @@ function HabitDialog({
 function MovementDialog({
   locale,
   currency,
+  existing,
   onClose,
 }: {
   locale: Locale;
   currency: string;
+  existing?: FinancialTransaction;
   onClose: () => void;
 }) {
-  const [type, setType] = useState<"income" | "expense">("expense");
-  const [date, setDate] = useState(() => localDate(new Date()));
+  const [type, setType] = useState<"income" | "expense">(
+    existing?.type ?? "expense",
+  );
+  const [date, setDate] = useState(
+    () => existing?.date ?? localDate(new Date()),
+  );
   return (
     <Modal onClose={onClose}>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          await db.financialTransactions.add({
-            id: createId(),
+          await db.financialTransactions.put({
+            id: existing?.id ?? createId(),
             type,
             amountMinor: Math.round(Number(data.get("amount")) * 100),
             currency,
@@ -2317,12 +2618,12 @@ function MovementDialog({
               ) as FinancialClassification) || undefined,
             description: String(data.get("description") || "") || undefined,
             paymentMethod: String(data.get("payment") || "") || undefined,
-            createdAt: new Date().toISOString(),
+            createdAt: existing?.createdAt ?? new Date().toISOString(),
           });
           onClose();
         }}
       >
-        <h2>{tx(locale, "newMovement")}</h2>
+        <h2>{existing ? tx(locale, "editMovement") : tx(locale, "newMovement")}</h2>
         <label>
           {tx(locale, "type")}
           <select
@@ -2338,7 +2639,14 @@ function MovementDialog({
         </label>
         <label>
           {tx(locale, "amount")}
-          <input required name="amount" type="number" min=".01" step=".01" />
+          <input
+            required
+            name="amount"
+            type="number"
+            min=".01"
+            step=".01"
+            defaultValue={existing ? existing.amountMinor / 100 : undefined}
+          />
         </label>
         <label>
           {tx(locale, "date")}
@@ -2346,11 +2654,11 @@ function MovementDialog({
         </label>
         <label>
           {tx(locale, "category")}
-          <input name="category" />
+          <input name="category" defaultValue={existing?.categoryName} />
         </label>
         <label>
           {tx(locale, "classification")}
-          <select name="classification">
+          <select name="classification" defaultValue={existing?.classification}>
             <option value="">{tx(locale, "none")}</option>
             <option value="fixed">{tx(locale, "fixed")}</option>
             <option value="variable">{tx(locale, "variable")}</option>
@@ -2363,11 +2671,11 @@ function MovementDialog({
         </label>
         <label>
           {tx(locale, "descriptionField")}
-          <input name="description" />
+          <input name="description" defaultValue={existing?.description} />
         </label>
         <label>
           {tx(locale, "payment")}
-          <input name="payment" />
+          <input name="payment" defaultValue={existing?.paymentMethod} />
         </label>
         <footer>
           <button type="button" className="ghost" onClick={onClose}>
@@ -2380,267 +2688,83 @@ function MovementDialog({
   );
 }
 
-function FinanceVoiceDialog({
+function InvestmentDialog({
   locale,
-  currency,
+  existing,
   onClose,
 }: {
   locale: Locale;
-  currency: string;
+  existing?: UsdInvestment;
   onClose: () => void;
 }) {
-  const [transcript, setTranscript] = useState("");
-  const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>([]);
-  const [preview, setPreview] = useState(false);
-  const [unassociatedAmounts, setUnassociatedAmounts] = useState(0);
-  const [unassociatedFragments, setUnassociatedFragments] = useState<string[]>(
-    [],
+  const [date, setDate] = useState(
+    () => existing?.updatedDate ?? localDate(new Date()),
   );
-  const [analysisCounts, setAnalysisCounts] = useState({
-    anchors: 0,
-    amounts: 0,
-  });
-  const isAndroid = /Android/i.test(navigator.userAgent);
-  const interpret = () => {
-    const analysis = analyzeFinancialMovements(transcript, currency);
-    setDrafts(
-      analysis.drafts.map((draft) =>
-        localizeFinancialDraft(draft, locale),
-      ),
-    );
-    setUnassociatedAmounts(analysis.unassociatedAmountCount);
-    setUnassociatedFragments(analysis.unassociatedFragments);
-    setAnalysisCounts({
-      anchors: analysis.detectedAnchorCount,
-      amounts: analysis.detectedAmountCount,
-    });
-    setPreview(true);
-  };
-  const save = async () => {
-    if (!drafts.every(validFinancialDraft)) return;
-    const createdAt = new Date().toISOString();
-    await db.transaction("rw", db.financialTransactions, async () => {
-      await db.financialTransactions.bulkAdd(
-        drafts.map((draft) => ({
-          id: createId(),
-          type: draft.type,
-          amountMinor: draft.amountMinor!,
-          currency: draft.currency,
-          date: draft.date,
-          categoryName: draft.categoryName,
-          classification: draft.classification,
-          description: draft.description,
-          paymentMethod: draft.paymentMethod,
-          recurring: draft.recurring,
-          createdAt,
-        })),
-      );
-    });
-    onClose();
-  };
-  const update = (draftId: string, patch: Partial<FinancialVoiceDraft>) =>
-    setDrafts((current) =>
-      current.map((draft) =>
-        draft.draftId === draftId ? { ...draft, ...patch } : draft,
-      ),
-    );
   return (
     <Modal onClose={onClose}>
-      <div className="import-dialog">
-        <h2>{tx(locale, "voice")}</h2>
-        {!preview ? (
-          <>
-            <p>
-              {tx(locale, isAndroid ? "androidDictation" : "windowsDictation")}
-            </p>
-            <p>{tx(locale, "dictationCorrection")}</p>
-            <label>
-              {tx(locale, "transcript")}
-              <textarea
-                autoFocus
-                className="dictation-input"
-                value={transcript}
-                onChange={(event) => setTranscript(event.target.value)}
-              />
-            </label>
-            <footer>
-              <button className="ghost" onClick={onClose}>
-                {tx(locale, "cancel")}
-              </button>
-              <button
-                className="primary"
-                disabled={!transcript.trim()}
-                onClick={interpret}
-              >
-                {tx(locale, "interpretMovements")}
-              </button>
-            </footer>
-          </>
-        ) : (
-          <>
-        <h3>{tx(locale, "preview")}</h3>
-        <p>
-          <strong>
-            {drafts.length} {tx(locale, "movementsDetected")}
-          </strong>
-          <br />
-          <small>
-            {tx(locale, "interpretationCounts")}: {analysisCounts.anchors} /{" "}
-            {analysisCounts.amounts} / {drafts.length}
-          </small>
-        </p>
-        {unassociatedAmounts > 0 && (
-          <div className="field-error" role="alert">
-            <p>{tx(locale, "unassociatedAmount")}</p>
-            {unassociatedFragments.map((fragment) => (
-              <blockquote key={fragment}>{fragment}</blockquote>
-            ))}
-          </div>
-        )}
-        <div className="voice-preview-list">
-        {drafts.map((draft, index) => (
-          <section className="panel voice-draft" key={draft.draftId}>
-            <button
-              className="danger-button"
-              aria-label={`${tx(locale, "remove")} ${index + 1}`}
-              onClick={() =>
-                setDrafts((current) =>
-                  current.filter((item) => item.draftId !== draft.draftId),
-                )
-              }
-            >
-              {tx(locale, "remove")}
-            </button>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          await db.usdInvestments.put({
+            id: existing?.id ?? createId(),
+            name: String(data.get("name")).trim(),
+            category: String(data.get("category") || "") || undefined,
+            investedMinor: Math.round(Number(data.get("invested")) * 100),
+            currentMinor: Math.round(Number(data.get("current")) * 100),
+            updatedDate: date,
+            note: String(data.get("note") || "") || undefined,
+            createdAt: existing?.createdAt ?? new Date().toISOString(),
+          });
+          onClose();
+        }}
+      >
+        <h2>{existing ? tx(locale, "editInvestment") : tx(locale, "addInvestment")}</h2>
         <label>
-          {tx(locale, "type")}
-          <select
-            value={draft.type}
-            onChange={(event) =>
-              update(draft.draftId, {
-                type: event.target.value as "income" | "expense",
-                classification: undefined,
-              })
-            }
-          >
-            <option value="expense">{tx(locale, "expense")}</option>
-            <option value="income">{tx(locale, "incomeOne")}</option>
-          </select>
+          {tx(locale, "name")}
+          <input required name="name" defaultValue={existing?.name} />
         </label>
         <label>
-          {tx(locale, "amount")}
+          {tx(locale, "investmentType")}
+          <input name="category" defaultValue={existing?.category} />
+        </label>
+        <label>
+          {tx(locale, "investedCapital")}
           <input
-            aria-label={tx(locale, "amount")}
+            required
+            name="invested"
             type="number"
-            value={draft.amountMinor ? draft.amountMinor / 100 : ""}
-            onChange={(event) =>
-              update(draft.draftId, {
-                amountMinor:
-                  Math.round(Number(event.target.value) * 100) || undefined,
-              })
-            }
-            aria-invalid={!draft.amountMinor}
+            min="0"
+            step=".01"
+            defaultValue={existing ? existing.investedMinor / 100 : undefined}
           />
         </label>
         <label>
-          {tx(locale, "date")}
-          <DateInput value={draft.date} onChange={(date) => update(draft.draftId, { date })} />
-        </label>
-        <label>
-          {tx(locale, "category")}
+          {tx(locale, "currentValue")}
           <input
-            value={draft.categoryName ?? ""}
-            onChange={(event) =>
-              update(draft.draftId, {
-                categoryName: event.target.value,
-              })
-            }
+            required
+            name="current"
+            type="number"
+            min="0"
+            step=".01"
+            defaultValue={existing ? existing.currentMinor / 100 : undefined}
           />
         </label>
         <label>
-          {tx(locale, "classification")}
-          <select
-            value={draft.classification ?? ""}
-            onChange={(event) =>
-              update(draft.draftId, {
-                classification:
-                  (event.target.value as FinancialClassification) || undefined,
-              })
-            }
-          >
-            <option value="">{tx(locale, "none")}</option>
-            <option value="fixed">{tx(locale, "fixed")}</option>
-            <option value="variable">{tx(locale, "variable")}</option>
-            {draft.type === "expense" ? (
-              <option value="smallExpense">{tx(locale, "smallExpense")}</option>
-            ) : (
-              <option value="occasional">{tx(locale, "occasional")}</option>
-            )}
-          </select>
+          {tx(locale, "lastUpdated")}
+          <DateInput value={date} onChange={setDate} />
         </label>
         <label>
-          {tx(locale, "descriptionField")}
-          <input
-            value={draft.description ?? ""}
-            onChange={(event) =>
-              update(draft.draftId, {
-                description: event.target.value,
-              })
-            }
-          />
+          {tx(locale, "note")}
+          <textarea name="note" defaultValue={existing?.note} />
         </label>
-        <label>
-          {tx(locale, "payment")}
-          <input
-            value={draft.paymentMethod ?? ""}
-            onChange={(event) =>
-              update(draft.draftId, {
-                paymentMethod: event.target.value,
-              })
-            }
-          />
-        </label>
-          </section>
-        ))}
-        </div>
-        {unassociatedAmounts > 0 && (
-          <button
-            className="ghost fit"
-            onClick={() => {
-              setDrafts((current) => [
-                ...current,
-                localizeFinancialDraft(
-                  {
-                    ...parseFinancialSpeech("Gasté", currency),
-                    draftId: `manual-${createId()}`,
-                  },
-                  locale,
-                ),
-              ]);
-              setUnassociatedAmounts((current) => Math.max(0, current - 1));
-              setUnassociatedFragments((current) => current.slice(1));
-            }}
-          >
-            {tx(locale, "addMissingMovement")}
-          </button>
-        )}
         <footer>
-          <button className="ghost" onClick={() => setPreview(false)}>
-            {tx(locale, "backToText")}
-          </button>
-          <button className="ghost" onClick={onClose}>
+          <button type="button" className="ghost" onClick={onClose}>
             {tx(locale, "cancel")}
           </button>
-          <button
-            className="primary"
-            disabled={!drafts.length || !drafts.every(validFinancialDraft)}
-            onClick={() => void save()}
-          >
-            {tx(locale, "confirmAll")}
-          </button>
+          <button className="primary">{tx(locale, "save")}</button>
         </footer>
-          </>
-        )}
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -2969,69 +3093,6 @@ function formatLongDate(value: Date, locale: Locale) {
   void locale;
   return formatDisplayDate(value);
 }
-function validFinancialDraft(draft: FinancialVoiceDraft) {
-  return Boolean(
-    draft.amountMinor &&
-      draft.date &&
-      isValidFinancialClassification(draft.type, draft.classification),
-  );
-}
-function localizeFinancialDraft(
-  draft: FinancialVoiceDraft,
-  locale: Locale,
-): FinancialVoiceDraft {
-  const values = {
-    es: {
-      salary: "Sueldo",
-      gift: "Regalo u otros ingresos",
-      sale: "Venta",
-      food: "Alimentación",
-      leisure: "Ocio",
-      housing: "Vivienda",
-      review: "Revisar",
-      dinnerWithFriends: "Cena con amigos",
-      lunch: "Almuerzo",
-      breakfast: "Desayuno",
-      giftReceived: "Regalo recibido",
-      dinner: "Cena",
-      coffeeAndPastry: "Café y medialuna",
-      coffee: "Café",
-      bicycleSale: "Venta de bicicleta",
-      card: "Tarjeta",
-      cash: "Efectivo",
-      transfer: "Transferencia",
-    },
-    en: {
-      salary: "Salary",
-      gift: "Gift or other income",
-      sale: "Sale",
-      food: "Food",
-      leisure: "Leisure",
-      housing: "Housing",
-      review: "Review",
-      dinnerWithFriends: "Dinner with friends",
-      lunch: "Lunch",
-      breakfast: "Breakfast",
-      giftReceived: "Gift received",
-      dinner: "Dinner",
-      coffeeAndPastry: "Coffee and pastry",
-      coffee: "Coffee",
-      bicycleSale: "Bicycle sale",
-      card: "Card",
-      cash: "Cash",
-      transfer: "Transfer",
-    },
-  } as const;
-  const dictionary = values[locale] as Record<string, string>;
-  return {
-    ...draft,
-    categoryName: dictionary[draft.categoryName] ?? draft.categoryName,
-    description: dictionary[draft.description] ?? draft.description,
-    paymentMethod: draft.paymentMethod
-      ? dictionary[draft.paymentMethod] ?? draft.paymentMethod
-      : undefined,
-  };
-}
 function DateInput({
   value,
   onChange,
@@ -3119,14 +3180,25 @@ async function rebalanceGoalWeights(areaId: string, quarterId?: string) {
   );
 }
 async function exportData() {
-  const [areas, goals, habits, logs, finances, snapshots] = await Promise.all([
-    db.areas.toArray(),
-    db.projects.toArray(),
-    db.habits.toArray(),
-    db.habitLogs.toArray(),
-    db.financialTransactions.toArray(),
-    db.areaProgressSnapshots.toArray(),
-  ]);
+  const [
+    areas,
+    goals,
+    habits,
+    logs,
+    finances,
+    usdHoldings,
+    usdInvestments,
+    snapshots,
+  ] = await Promise.all([
+      db.areas.toArray(),
+      db.projects.toArray(),
+      db.habits.toArray(),
+      db.habitLogs.toArray(),
+      db.financialTransactions.toArray(),
+      db.usdHoldings.toArray(),
+      db.usdInvestments.toArray(),
+      db.areaProgressSnapshots.toArray(),
+    ]);
   const blob = new Blob(
     [
       JSON.stringify(
@@ -3136,6 +3208,8 @@ async function exportData() {
           habits,
           habitLogs: logs,
           finances,
+          usdHoldings,
+          usdInvestments,
           progressSnapshots: snapshots,
         },
         null,
