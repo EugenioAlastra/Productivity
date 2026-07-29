@@ -16,6 +16,7 @@
 | R6 | Fecha universal; voz financiera retirada | IMPLEMENTADO |
 | R7 | Sincronización privada single-user | IMPLEMENTADO LOCALMENTE; bloqueo de seguridad en configuración Auth |
 | R8 | Finanzas manuales, distribuciones mensuales y patrimonio USD | IMPLEMENTADO; validación local en curso |
+| R9 | Rediseño de Finance, Progress y Habits con historial | VERIFICADO LOCALMENTE |
 
 ## Bloque R6/R7
 
@@ -40,9 +41,9 @@
 
 - `npm run lint`: aprobado.
 - `npm run typecheck`: aprobado.
-- `npm run test`: 30 pruebas aprobadas.
+- `npm run test`: 32 pruebas aprobadas.
 - `npm run build`: aprobado; PWA y service worker generados.
-- `npm run test:e2e`: 21 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
+- `npm run test:e2e`: 23 aprobadas y 3 omitidas por perfil en Chromium móvil/escritorio.
 
 ## Bloque R2
 
@@ -83,3 +84,10 @@
 - Los gráficos SVG son accesibles, admiten interacción por puntero, tacto y teclado, y usan una leyenda desplazable.
 - El patrimonio USD se almacena aparte de los movimientos: ahorros y múltiples inversiones, sin conversión ni cotizaciones externas.
 - Dexie v8 agrega `usdHoldings` y `usdInvestments` de forma aditiva.
+
+## Bloque R9
+
+- Finance reutiliza el selector visual mensual, agrupa donuts por clasificación financiera y presenta transacciones en tabla responsive.
+- El resumen USD queda limitado a ahorro, valor actual de inversiones y patrimonio total, siempre con código USD.
+- Progress adapta selector y rueda al alto disponible en escritorio sin alterar cálculos ni tarjetas.
+- Habits incorpora selector diario, tarjetas compactas por área e historial de cumplimiento desde el inicio aplicable hasta hoy.

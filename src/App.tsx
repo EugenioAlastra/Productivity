@@ -28,6 +28,7 @@ import type {
   FinancialClassification,
   FinancialTransaction,
   Habit,
+  HabitLog,
   Profile,
   Project,
   Theme,
@@ -46,10 +47,11 @@ import {
   quartersForYear,
 } from "./domain";
 import {
-  categoryDistribution,
+  classificationDistribution,
   usdHoldingsSummary,
   type DistributionItem,
 } from "./financeAnalytics";
+import { habitCompletionHistory, type HabitHistoryPoint } from "./habitAnalytics";
 import { formatDisplayDate, parseDisplayDate } from "./dates";
 import {
   currentSyncState,
@@ -133,6 +135,8 @@ const copy = {
     allAreasFilter: "Todas las áreas",
     history: "Historial",
     habitCompliance: "Cumplimiento de hábitos",
+    completedHabits: "Hábitos cumplidos",
+    scheduledHabits: "Hábitos programados",
     personalFinance: "Finanzas personales locales",
     financeHelp:
       "Registro descriptivo sin conexión bancaria ni asesoramiento financiero.",
@@ -161,6 +165,8 @@ const copy = {
     usdManualNotice:
       "Valores cargados manualmente; pueden no representar una cotización o valuación en tiempo real.",
     duplicate: "Duplicar",
+    movement: "Movimiento",
+    actions: "Acciones",
     progressByArea: "Progreso por áreas",
     howCalculated: "¿Cómo se calcula?",
     calculationHelp:
@@ -216,11 +222,13 @@ const copy = {
     confirm: "Confirmar",
     fixed: "Fijo",
     variable: "Variable",
-    smallExpense: "Hormiga",
+    smallExpense: "Gasto hormiga",
     occasional: "Eventual",
     currentMonth: "Mes actual",
     previousYear: "Año anterior",
     nextYear: "Año siguiente",
+    previousDay: "Día anterior",
+    nextDay: "Día siguiente",
     onTrack: "En orden",
     atRisk: "En riesgo",
     ahead: "Adelantado",
@@ -289,6 +297,8 @@ const copy = {
     allAreasFilter: "All areas",
     history: "History",
     habitCompliance: "Habit completion",
+    completedHabits: "Completed habits",
+    scheduledHabits: "Scheduled habits",
     personalFinance: "Local personal finance",
     financeHelp:
       "Descriptive records without bank connections or financial advice.",
@@ -317,6 +327,8 @@ const copy = {
     usdManualNotice:
       "Values are entered manually and may not represent real-time prices or valuations.",
     duplicate: "Duplicate",
+    movement: "Movement",
+    actions: "Actions",
     progressByArea: "Progress by area",
     howCalculated: "How is it calculated?",
     calculationHelp:
@@ -372,11 +384,13 @@ const copy = {
     confirm: "Confirm",
     fixed: "Fixed",
     variable: "Variable",
-    smallExpense: "Small expense",
+    smallExpense: "Ant expense",
     occasional: "Occasional",
     currentMonth: "Current month",
     previousYear: "Previous year",
     nextYear: "Next year",
+    previousDay: "Previous day",
+    nextDay: "Next day",
     onTrack: "On track",
     atRisk: "At risk",
     ahead: "Ahead",
@@ -921,7 +935,7 @@ function Today({
   areas: Area[];
   projects: Project[];
   habits: Habit[];
-  logs: { habitId: string; date: string; completed: boolean }[];
+  logs: HabitLog[];
   finances: FinancialTransaction[];
   quarter: ReturnType<typeof quarterFor>;
   onHabit: () => void;
@@ -1419,33 +1433,73 @@ function HabitsPage({
   areas: Area[];
   projects: Project[];
   habits: Habit[];
-  logs: { habitId: string; date: string; completed: boolean }[];
+  logs: HabitLog[];
   quarter: ReturnType<typeof quarterFor>;
   onHabit: (habit: Habit | "new") => void;
 }) {
-  void quarter;
   const [filter, setFilter] = useState("all");
-  const [date, setDate] = useState(localDate(new Date()));
-  const visible = habits.filter(
-    (habit) => filter === "all" || habit.areaId === filter,
-  );
+  const today = localDate(new Date());
+  const [date, setDate] = useState(today);
+  const selectedDate = new Date(`${date}T12:00:00`);
+  const changeDay = (days: number) => {
+    const next = new Date(selectedDate);
+    next.setDate(next.getDate() + days);
+    setDate(localDate(next));
+  };
+  const firstHabitDate = habits
+    .filter((habit) => !habit.archived)
+    .map((habit) => habit.createdAt.slice(0, 10))
+    .sort()[0];
+  const historyStartsAt =
+    firstHabitDate && firstHabitDate > quarter.startsAt
+      ? firstHabitDate
+      : quarter.startsAt;
+  const history = habitCompletionHistory(habits, logs, historyStartsAt, today);
+  const areasWithHabits = areas
+    .filter((area) => filter === "all" || filter === area.id)
+    .map((area) => ({
+      area,
+      items: habits.filter(
+        (habit) =>
+          habit.areaId === area.id && isHabitScheduled(habit, selectedDate),
+      ),
+    }))
+    .filter(({ items }) => filter !== "all" || items.length > 0);
   return (
     <>
-      <header className="page-header compact-header">
+      <header className="page-header compact-header habits-header">
         <div>
           <p className="eyebrow">{tx(locale, "consistency")}</p>
           <h1>{tx(locale, "habits")}</h1>
           <p>{tx(locale, "habitHelp")}</p>
         </div>
-        <div className="toolbar-actions">
-          <DateInput value={date} onChange={setDate} />
-          <button className="primary" onClick={() => onHabit("new")}>
-            <CirclePlus />
-            {tx(locale, "addHabit")}
-          </button>
-        </div>
+        <button className="primary" onClick={() => onHabit("new")}>
+          <CirclePlus />
+          {tx(locale, "addHabit")}
+        </button>
       </header>
-      <div className="filter-row">
+      <section className="habit-date-selector" aria-label={tx(locale, "date")}>
+        <button
+          className="icon-button"
+          aria-label={tx(locale, "previousDay")}
+          onClick={() => changeDay(-1)}
+        >
+          <ChevronLeft />
+        </button>
+        <DateInput value={date} onChange={setDate} />
+        <button
+          className="icon-button"
+          aria-label={tx(locale, "nextDay")}
+          disabled={date >= today}
+          onClick={() => changeDay(1)}
+        >
+          <ChevronRight />
+        </button>
+        <button className="ghost" onClick={() => setDate(today)}>
+          {tx(locale, "today")}
+        </button>
+      </section>
+      <div className="filter-row habit-filters">
         <button
           className={filter === "all" ? "active" : ""}
           onClick={() => setFilter("all")}
@@ -1458,27 +1512,21 @@ function HabitsPage({
             key={area.id}
             onClick={() => setFilter(area.id)}
           >
-            {area.name}
+            {localizedAreaName(area.name, locale)}
           </button>
         ))}
       </div>
-      {areas
-        .filter((area) => filter === "all" || filter === area.id)
-        .map((area) => (
-          <section className="habit-area" key={area.id}>
-            <h2>{area.name}</h2>
-            <div className="habit-buttons">
-              {visible
-                .filter(
-                  (habit) =>
-                    habit.areaId === area.id &&
-                    isHabitScheduled(habit, new Date(`${date}T12:00:00`)),
-                )
-                .map((habit) => (
-                  <div className="managed-row" key={habit.id}>
+      <div className="habit-area-grid">
+        {areasWithHabits.map(({ area, items }) => (
+          <section className="panel habit-area" key={area.id}>
+            <h2>{localizedAreaName(area.name, locale)}</h2>
+            {items.length ? (
+              <div className="habit-buttons">
+                {items.map((habit) => (
+                  <div className="managed-row habit-managed-row" key={habit.id}>
                     <HabitQuick
                       habit={habit}
-                      area={area}
+                      area={{ ...area, name: localizedAreaName(area.name, locale) }}
                       project={projects.find(
                         (project) => project.id === habit.projectId,
                       )}
@@ -1498,10 +1546,94 @@ function HabitsPage({
                     </button>
                   </div>
                 ))}
-            </div>
+              </div>
+            ) : (
+              <Empty text={tx(locale, "noHabits")} />
+            )}
           </section>
         ))}
+      </div>
+      <HabitHistoryChart locale={locale} points={history} />
     </>
+  );
+}
+
+function HabitHistoryChart({
+  locale,
+  points,
+}: {
+  locale: Locale;
+  points: HabitHistoryPoint[];
+}) {
+  const [selected, setSelected] = useState<HabitHistoryPoint>();
+  const width = Math.max(680, points.length * 38 + 64);
+  const x = (index: number) => 48 + index * 38;
+  const y = (percentage: number) => 24 + (100 - percentage) * 1.35;
+  const polyline = points
+    .map((point, index) => `${x(index)},${y(point.percentage)}`)
+    .join(" ");
+  return (
+    <section className="panel habit-history">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">{tx(locale, "history")}</p>
+          <h2>{tx(locale, "habitCompliance")}</h2>
+        </div>
+      </div>
+      <div className="habit-history-scroll">
+        <svg
+          viewBox={`0 0 ${width} 210`}
+          style={{ width }}
+          role="img"
+          aria-label={tx(locale, "habitCompliance")}
+        >
+          {[0, 50, 100].map((value) => (
+            <g key={value}>
+              <line x1="42" y1={y(value)} x2={width - 12} y2={y(value)} />
+              <text x="36" y={y(value) + 4} textAnchor="end">
+                {value}%
+              </text>
+            </g>
+          ))}
+          <polyline className="habit-history-line" points={polyline} />
+          {points.map((point, index) => {
+            const detail = `${formatDate(point.date, locale)} · ${point.completed}/${point.scheduled} · ${number(point.percentage, locale)}%`;
+            return (
+              <g key={point.date}>
+                <circle
+                  className="habit-history-point"
+                  cx={x(index)}
+                  cy={y(point.percentage)}
+                  r="5"
+                  tabIndex={0}
+                  aria-label={detail}
+                  onClick={() => setSelected(point)}
+                  onFocus={() => setSelected(point)}
+                >
+                  <title>{detail}</title>
+                </circle>
+                <text
+                  className="habit-history-date"
+                  x={x(index)}
+                  y="184"
+                  transform={`rotate(-55 ${x(index)} 184)`}
+                >
+                  {formatDate(point.date, locale)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      {selected && (
+        <p className="history-detail" role="status">
+          <strong>{formatDate(selected.date, locale)}</strong> ·{" "}
+          {tx(locale, "completedHabits")}: {selected.completed} ·{" "}
+          {tx(locale, "scheduledHabits")}: {selected.scheduled} ·{" "}
+          {number(selected.percentage, locale)}%
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1529,13 +1661,13 @@ function FinancePage({
   const [month, setMonth] = useState(now.getMonth() + 1);
   const periodKey = `${year}-${String(month).padStart(2, "0")}`;
   const currency = profile.currency ?? "ARS";
-  const money = moneyFormatter(locale, profile.currency ?? "ARS");
+  const money = codedMoneyFormatter(locale, profile.currency ?? "ARS");
   const periodItems = items.filter(
     (item) => item.date.startsWith(periodKey) && item.currency === currency,
   );
   const summary = financialSummary(periodItems);
-  const incomeDistribution = categoryDistribution(periodItems, "income");
-  const expenseDistribution = categoryDistribution(periodItems, "expense");
+  const incomeDistribution = classificationDistribution(periodItems, "income");
+  const expenseDistribution = classificationDistribution(periodItems, "expense");
   return (
     <>
       <header className="page-header compact-header">
@@ -1551,31 +1683,17 @@ function FinancePage({
           </button>
         </div>
       </header>
-      <section className="panel finance-period">
-        <label>
-          {tx(locale, "month")}
-          <select
-            value={month}
-            onChange={(event) => setMonth(Number(event.target.value))}
-          >
-            {Array.from({ length: 12 }, (_, index) => (
-              <option key={index + 1} value={index + 1}>
-                {String(index + 1).padStart(2, "0")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {tx(locale, "year")}
-          <input
-            type="number"
-            min="2000"
-            max="2100"
-            value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
-          />
-        </label>
-      </section>
+      <MonthSelector
+        locale={locale}
+        year={year}
+        month={month}
+        now={now}
+        allowFuture
+        onChange={(nextYear, nextMonth) => {
+          setYear(nextYear);
+          setMonth(nextMonth);
+        }}
+      />
       <div className="metric-grid compact-metrics">
         <Metric
           label={tx(locale, "income")}
@@ -1611,51 +1729,66 @@ function FinancePage({
         investments={investments}
         onInvestment={onInvestment}
       />
-      <section className="panel">
+      <section className="panel transaction-section">
         <h2>{tx(locale, "movements")}</h2>
         {periodItems.length ? (
-          [...periodItems]
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .map((item) => (
-              <div className="stat-row" key={item.id}>
-                <span>
-                  {formatDate(item.date, locale)} ·{" "}
-                  {item.description ||
-                    tx(
-                      locale,
-                      item.type === "income" ? "incomeOne" : "expense",
-                    )}
-                </span>
-                <strong>
-                  {item.type === "expense" ? "-" : "+"}
-                  {money(item.amountMinor)}
-                </strong>
-                <button className="text-button" onClick={() => onEdit(item)}>
-                  {tx(locale, "edit")}
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() =>
-                    void db.financialTransactions.add({
-                      ...item,
-                      id: createId(),
-                      createdAt: new Date().toISOString(),
-                    })
-                  }
-                >
-                  {tx(locale, "duplicate")}
-                </button>
-                <button
-                  className="danger-button"
-                  onClick={() =>
-                    window.confirm(`${tx(locale, "remove")}?`) &&
-                    void db.financialTransactions.delete(item.id)
-                  }
-                >
-                  {tx(locale, "remove")}
-                </button>
-              </div>
-            ))
+          <div className="transaction-table" role="table">
+            <div className="transaction-head" role="row">
+              <strong role="columnheader">{tx(locale, "date")}</strong>
+              <strong role="columnheader">{tx(locale, "movement")}</strong>
+              <strong role="columnheader">{tx(locale, "amount")}</strong>
+              <strong role="columnheader">{tx(locale, "type")}</strong>
+              <strong role="columnheader">{tx(locale, "actions")}</strong>
+            </div>
+            {[...periodItems]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map((item) => (
+                <div className="transaction-row" role="row" key={item.id}>
+                  <span data-label={tx(locale, "date")} role="cell">
+                    {formatDate(item.date, locale)}
+                  </span>
+                  <strong
+                    data-label={tx(locale, "movement")}
+                    role="cell"
+                    className={item.type}
+                  >
+                    {tx(locale, item.type === "income" ? "incomeOne" : "expense")}
+                  </strong>
+                  <span data-label={tx(locale, "amount")} role="cell">
+                    {money(item.amountMinor)}
+                  </span>
+                  <span data-label={tx(locale, "type")} role="cell">
+                    {classificationLabel(locale, item.classification)}
+                  </span>
+                  <div className="transaction-actions" role="cell">
+                    <button className="text-button" onClick={() => onEdit(item)}>
+                      {tx(locale, "edit")}
+                    </button>
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        void db.financialTransactions.add({
+                          ...item,
+                          id: createId(),
+                          createdAt: new Date().toISOString(),
+                        })
+                      }
+                    >
+                      {tx(locale, "duplicate")}
+                    </button>
+                    <button
+                      className="danger-button"
+                      onClick={() =>
+                        window.confirm(`${tx(locale, "remove")}?`) &&
+                        void db.financialTransactions.delete(item.id)
+                      }
+                    >
+                      {tx(locale, "remove")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
         ) : (
           <Empty text={tx(locale, "noMovements")} />
         )}
@@ -1691,7 +1824,7 @@ function DistributionPie({
   money: (value: number) => string;
 }) {
   const [selected, setSelected] = useState<DistributionItem>();
-  let angle = -90;
+  let offset = 0;
   return (
     <section className="panel finance-chart">
       <h2>{title}</h2>
@@ -1699,27 +1832,53 @@ function DistributionPie({
         <Empty text={empty} />
       ) : (
         <div className="pie-layout">
-          <svg viewBox="0 0 200 200" role="img" aria-label={title}>
+          <svg
+            className="donut-chart"
+            viewBox="0 0 200 200"
+            role="img"
+            aria-label={title}
+          >
+            <circle className="donut-track" cx="100" cy="100" r="72" />
             {items.map((item, index) => {
-              const start = angle;
-              const sweep = (item.percentage / 100) * 360;
-              angle += sweep;
-              const path = pieSlicePath(100, 100, 82, start, angle);
-              const detail = `${item.category}: ${money(item.amountMinor)} · ${number(item.percentage, locale)}%`;
+              const startOffset = offset;
+              offset += item.percentage;
+              const label = classificationLabel(
+                locale,
+                item.category as FinancialClassification,
+              );
+              const detail = `${label}: ${money(item.amountMinor)} · ${number(item.percentage, locale)}%`;
               return (
-                <path
+                <circle
                   key={item.category}
-                  d={path}
-                  fill={pieColors[index % pieColors.length]}
+                  className="donut-segment"
+                  cx="100"
+                  cy="100"
+                  r="72"
+                  pathLength="100"
+                  fill="none"
+                  stroke={pieColors[index % pieColors.length]}
+                  strokeDasharray={`${item.percentage} ${100 - item.percentage}`}
+                  strokeDashoffset={-startOffset}
                   tabIndex={0}
                   onClick={() => setSelected(item)}
                   onFocus={() => setSelected(item)}
                   aria-label={detail}
                 >
                   <title>{detail}</title>
-                </path>
+                </circle>
               );
             })}
+            <text x="100" y="96" className="donut-total">
+              100%
+            </text>
+            <text x="100" y="116" className="donut-caption">
+              {items.length === 1
+                ? classificationLabel(
+                    locale,
+                    items[0].category as FinancialClassification,
+                  )
+                : title}
+            </text>
           </svg>
           <div className="pie-legend">
             {items.map((item, index) => (
@@ -1729,7 +1888,12 @@ function DistributionPie({
                 onClick={() => setSelected(item)}
               >
                 <i style={{ background: pieColors[index % pieColors.length] }} />
-                <span>{item.category}</span>
+                <span>
+                  {classificationLabel(
+                    locale,
+                    item.category as FinancialClassification,
+                  )}
+                </span>
                 <strong>{money(item.amountMinor)}</strong>
                 <small>{number(item.percentage, locale)}%</small>
               </button>
@@ -1737,7 +1901,13 @@ function DistributionPie({
           </div>
           {selected && (
             <p className="pie-detail" role="status">
-              <strong>{selected.category}</strong> · {money(selected.amountMinor)}{" "}
+              <strong>
+                {classificationLabel(
+                  locale,
+                  selected.category as FinancialClassification,
+                )}
+              </strong>{" "}
+              · {money(selected.amountMinor)}{" "}
               · {number(selected.percentage, locale)}%
             </p>
           )}
@@ -1745,27 +1915,6 @@ function DistributionPie({
       )}
     </section>
   );
-}
-
-function pieSlicePath(
-  centerX: number,
-  centerY: number,
-  radius: number,
-  startAngle: number,
-  endAngle: number,
-) {
-  if (endAngle - startAngle >= 359.999)
-    return `M ${centerX} ${centerY - radius} A ${radius} ${radius} 0 1 1 ${centerX - 0.01} ${centerY - radius} Z`;
-  const point = (angle: number) => {
-    const radians = (angle * Math.PI) / 180;
-    return [
-      centerX + radius * Math.cos(radians),
-      centerY + radius * Math.sin(radians),
-    ];
-  };
-  const [startX, startY] = point(startAngle);
-  const [endX, endY] = point(endAngle);
-  return `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 ${endAngle - startAngle > 180 ? 1 : 0} 1 ${endX} ${endY} Z`;
 }
 
 function UsdHoldingsSection({
@@ -1786,7 +1935,7 @@ function UsdHoldingsSection({
     setSavings(holdings ? holdings.savingsMinor / 100 : 0);
   }, [holdings]);
   const summary = usdHoldingsSummary(holdings, investments);
-  const usd = moneyFormatter(locale, "USD");
+  const usd = usdFormatter(locale);
   return (
     <section className="panel usd-holdings">
       <div className="panel-heading">
@@ -1823,31 +1972,17 @@ function UsdHoldingsSection({
           {tx(locale, "save")}
         </button>
       </div>
-      <div className="metric-grid holdings-metrics">
+      <div className="holdings-metrics">
         <Metric label={tx(locale, "usdSavings")} value={usd(summary.savings)} />
-        <Metric
-          label={tx(locale, "investedCapital")}
-          value={usd(summary.investedCapital)}
-        />
         <Metric
           label={tx(locale, "usdInvestments")}
           value={usd(summary.currentInvestments)}
-        />
-        <Metric
-          label={summary.gainLoss >= 0 ? tx(locale, "gain") : tx(locale, "loss")}
-          value={usd(Math.abs(summary.gainLoss))}
-          tone={summary.gainLoss >= 0 ? "positive" : "negative"}
         />
         <Metric
           label={tx(locale, "totalHoldings")}
           value={usd(summary.totalHoldings)}
         />
       </div>
-      {summary.lastUpdated && (
-        <p>
-          {tx(locale, "lastUpdated")}: {formatDate(summary.lastUpdated, locale)}
-        </p>
-      )}
       <div className="investment-list">
         {investments.length ? investments.map((investment) => (
           <div className="stat-row" key={investment.id}>
@@ -1948,28 +2083,33 @@ function ProgressPage({
   }, [current, snapshotPayload]);
   return (
     <>
-      <header className="page-header compact-header">
-        <div>
-          <h1>{tx(locale, "progressByArea")}</h1>
-          <details>
-            <summary>{tx(locale, "howCalculated")}</summary>
-            <p>{tx(locale, "calculationHelp")}</p>
-          </details>
-        </div>
-      </header>
-      <MonthSelector
-        locale={locale}
-        year={year}
-        month={month}
-        now={now}
-        onChange={(nextYear, nextMonth) => {
-          setYear(nextYear);
-          setMonth(nextMonth);
-        }}
-      />
-      {metrics.length ? (
-        <>
+      <div className="progress-first-screen">
+        <header className="page-header compact-header">
+          <div>
+            <h1>{tx(locale, "progressByArea")}</h1>
+            <details>
+              <summary>{tx(locale, "howCalculated")}</summary>
+              <p>{tx(locale, "calculationHelp")}</p>
+            </details>
+          </div>
+        </header>
+        <MonthSelector
+          locale={locale}
+          year={year}
+          month={month}
+          now={now}
+          onChange={(nextYear, nextMonth) => {
+            setYear(nextYear);
+            setMonth(nextMonth);
+          }}
+        />
+        {metrics.length ? (
           <LifeWheel metrics={metrics} locale={locale} />
+        ) : (
+          <Empty text={tx(locale, "noGoals")} />
+        )}
+      </div>
+      {metrics.length ? (
           <div className="rating-grid compact-cards">
             {metrics.map((metric) => {
               const status =
@@ -1980,7 +2120,7 @@ function ProgressPage({
                   className="panel progress-area-card"
                   key={metric.area.id}
                 >
-                  <h2>{metric.area.name}</h2>
+                  <h2>{localizedAreaName(metric.area.name, locale)}</h2>
                   <p>{metric.area.desiredState}</p>
                   <strong>
                     {number(metric.actual / 10, locale)}/10 ·{" "}
@@ -1999,10 +2139,7 @@ function ProgressPage({
               );
             })}
           </div>
-        </>
-      ) : (
-        <Empty text={tx(locale, "noGoals")} />
-      )}
+      ) : null}
     </>
   );
 }
@@ -2012,12 +2149,14 @@ function MonthSelector({
   year,
   month,
   now,
+  allowFuture = false,
   onChange,
 }: {
   locale: Locale;
   year: number;
   month: number;
   now: Date;
+  allowFuture?: boolean;
   onChange: (year: number, month: number) => void;
 }) {
   const currentYear = now.getFullYear();
@@ -2027,7 +2166,7 @@ function MonthSelector({
       onChange(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
     if (
       event.key === "ArrowRight" &&
-      (year < currentYear || month < currentMonth)
+      (allowFuture || year < currentYear || month < currentMonth)
     )
       onChange(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1);
   };
@@ -2045,8 +2184,13 @@ function MonthSelector({
         <button
           className="icon-button"
           aria-label={tx(locale, "nextYear")}
-          disabled={year >= currentYear}
-          onClick={() => onChange(year + 1, Math.min(month, currentMonth))}
+          disabled={!allowFuture && year >= currentYear}
+          onClick={() =>
+            onChange(
+              year + 1,
+              allowFuture ? month : Math.min(month, currentMonth),
+            )
+          }
         >
           <ChevronRight />
         </button>
@@ -2060,9 +2204,9 @@ function MonthSelector({
       <div className="month-strip">
         {Array.from({ length: 12 }, (_, index) => {
           const value = index + 1;
-          const disabled =
+          const disabled = !allowFuture && (
             year > currentYear ||
-            (year === currentYear && value > currentMonth);
+            (year === currentYear && value > currentMonth));
           return (
             <button
               key={value}
@@ -2070,7 +2214,7 @@ function MonthSelector({
               aria-current={month === value ? "date" : undefined}
               onClick={() => onChange(year, value)}
             >
-              {String(value).padStart(2, "0")}
+              {monthName(value, locale)}
             </button>
           );
         })}
@@ -2505,7 +2649,7 @@ function HabitDialog({
           >
             {areas.map((area) => (
               <option key={area.id} value={area.id}>
-                {area.name}
+                {localizedAreaName(area.name, locale)}
               </option>
             ))}
           </select>
@@ -2861,7 +3005,7 @@ function LifeWheel({
         {metrics.map((metric) => (
           <div className="radial-item" key={metric.area.id}>
             <svg viewBox="0 0 120 120" role="img">
-              <title>{metric.area.name}</title>
+              <title>{localizedAreaName(metric.area.name, locale)}</title>
               <circle className="radial-track" cx="60" cy="60" r="48" />
               {!compact && (
                 <circle
@@ -2884,7 +3028,7 @@ function LifeWheel({
             </svg>
             {!compact && (
               <div className="radial-caption">
-                <strong>{metric.area.name}</strong>
+                <strong>{localizedAreaName(metric.area.name, locale)}</strong>
                 <span>
                   {tx(locale, "actual")}: {percent(metric.actual, locale)}
                 </span>
@@ -2957,7 +3101,7 @@ function Radar({
         )}
         {points.map((point) => (
           <text key={point.area.id} x={point.lx} y={point.ly}>
-            {point.area.name}
+            {localizedAreaName(point.area.name, locale)}
           </text>
         ))}
       </svg>
@@ -3148,6 +3292,46 @@ function moneyFormatter(locale: Locale, currency: string) {
       style: "currency",
       currency,
     }).format(minor / 100);
+}
+function codedMoneyFormatter(locale: Locale, currency: string) {
+  return (minor: number) =>
+    new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+    }).format(minor / 100);
+}
+function usdFormatter(locale: Locale) {
+  return (minor: number) =>
+    `USD ${new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(minor / 100)}`;
+}
+function monthName(month: number, locale: Locale) {
+  const value = new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
+    month: "short",
+  }).format(new Date(2026, month - 1, 1));
+  return value.replace(".", "").replace(/^./, (letter) => letter.toUpperCase());
+}
+function classificationLabel(
+  locale: Locale,
+  classification?: FinancialClassification,
+) {
+  return tx(locale, classification ?? "variable");
+}
+function localizedAreaName(name: string, locale: Locale) {
+  const normalized = name.trim().toLocaleLowerCase("es");
+  const translations: Record<string, { es: string; en: string }> = {
+    estudios: { es: "Estudios", en: "Studies" },
+    studies: { es: "Estudios", en: "Studies" },
+    trabajo: { es: "Trabajo", en: "Work" },
+    work: { es: "Trabajo", en: "Work" },
+    salud: { es: "Salud", en: "Health" },
+    health: { es: "Salud", en: "Health" },
+    personal: { es: "Personal", en: "Personal" },
+  };
+  return translations[normalized]?.[locale] ?? name;
 }
 function daysUntil(value: string) {
   return Math.max(

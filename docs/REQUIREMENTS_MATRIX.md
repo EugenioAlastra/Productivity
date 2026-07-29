@@ -34,3 +34,6 @@
 | R-030 | Solicitud actual | Registro de transacciones exclusivamente manual | MVP | R8 | Crítica | IMPLEMENTADO | Formulario CRUD sin micrófono, transcripción ni API paga | ADR-009 |
 | R-031 | Solicitud actual | Gráficos mensuales de ingresos y gastos por categoría | MVP ampliado | R8 | Alta | IMPLEMENTADO | Agregación probada, SVG interactivo, vacío, selector de periodo y E2E responsive | ADR-009 |
 | R-032 | Solicitud actual | Patrimonio USD manual y separado de movimientos ARS | MVP ampliado | R8 | Alta | IMPLEMENTADO | Dexie v8, CRUD de inversiones y cálculos unitarios/E2E | Sin conversión ni cotización; ADR-009 |
+| R-033 | Solicitud actual | Selector visual, donuts por clasificación y tabla responsive en Finance | MVP ampliado | R9 | Alta | VERIFICADO LOCALMENTE | Unitarias de clasificación y E2E móvil/escritorio con uno y varios segmentos | ADR-009 |
+| R-034 | Solicitud actual | Rueda de Progress completa dentro del alto inicial de escritorio | Transversal | R9 | Alta | VERIFICADO LOCALMENTE | E2E comprueba límites de viewport y representación de una, dos y tres áreas | Sin cambios de cálculo |
+| R-035 | Solicitud actual | Habits compacto con selector diario e historial porcentual | MVP ampliado | R9 | Alta | VERIFICADO LOCALMENTE | Regla unitaria 0/50/100 y E2E retrospectivo móvil/escritorio | ADR-010 |

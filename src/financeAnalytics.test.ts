@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { categoryDistribution, usdHoldingsSummary } from "./financeAnalytics";
+import {
+  categoryDistribution,
+  classificationDistribution,
+  usdHoldingsSummary,
+} from "./financeAnalytics";
 import type { FinancialTransaction, UsdInvestment } from "./domain";
 
 const transaction = (
@@ -36,6 +40,23 @@ describe("analítica financiera manual", () => {
 
   it("no muestra categorías sin movimientos", () => {
     expect(categoryDistribution([], "expense")).toEqual([]);
+  });
+
+  it("agrupa por clasificación y asigna movimientos sin clasificar a variable", () => {
+    expect(
+      classificationDistribution(
+        [
+          { ...transaction("1", "expense", 1000, "Comida"), classification: "fixed" },
+          { ...transaction("2", "expense", 2000, "Transporte"), classification: "smallExpense" },
+          transaction("3", "expense", 1000, "Otros"),
+        ],
+        "expense",
+      ),
+    ).toEqual([
+      { category: "fixed", amountMinor: 1000, percentage: 25 },
+      { category: "variable", amountMinor: 1000, percentage: 25 },
+      { category: "smallExpense", amountMinor: 2000, percentage: 50 },
+    ]);
   });
 
   it("mantiene USD separado y calcula patrimonio", () => {

@@ -38,6 +38,7 @@ async function addMovement(
   type: "income" | "expense",
   amount: string,
   category: string,
+  classification: "fixed" | "variable" | "smallExpense" | "occasional" = "variable",
 ) {
   await page
     .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
@@ -45,6 +46,7 @@ async function addMovement(
   await page.getByLabel(/Type|Tipo/).selectOption(type);
   await page.getByLabel(/Amount|Importe/).fill(amount);
   await page.getByLabel(/Category|Categoría/).fill(category);
+  await page.getByLabel(/Classification|Clasificación/).selectOption(classification);
   await page.getByLabel(/Description|Descripción/).fill(category);
   await page
     .getByRole("button", { name: /Confirm transaction|Confirmar movimiento/ })
@@ -290,6 +292,69 @@ test("Today completa y desmarca únicamente hábitos programados", async ({
   await expect(habit).not.toHaveClass(/done/);
 });
 
+test("Habits muestra historial 0%, parcial, completo y marcado retrospectivo", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .getByRole("button", { name: /Habits|Hábitos/ })
+    .last()
+    .click();
+  for (const name of ["Leer", "Entrenar"]) {
+    await page.getByRole("button", { name: /Add habit|Añadir hábito/ }).click();
+    await page.getByLabel(/Nombre|Name/).fill(name);
+    await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  }
+  const chart = page.locator(".habit-history");
+  await expect(chart.locator(".habit-history-point").last()).toHaveAttribute(
+    "aria-label",
+    /0\/2.*0%/,
+  );
+  await page.locator(".habit-quick", { hasText: "Leer" }).click();
+  await expect(chart.locator(".habit-history-point").last()).toHaveAttribute(
+    "aria-label",
+    /1\/2.*50%/,
+  );
+  await page.locator(".habit-quick", { hasText: "Entrenar" }).click();
+  await expect(chart.locator(".habit-history-point").last()).toHaveAttribute(
+    "aria-label",
+    /2\/2.*100%/,
+  );
+
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("productivity-local");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction("habits", "readwrite");
+      const store = transaction.objectStore("habits");
+      const request = store.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        cursor.update({ ...cursor.value, createdAt: "2026-07-01T00:00:00Z" });
+        cursor.continue();
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    database.close();
+  });
+  await page.reload();
+  await page
+    .getByRole("button", { name: /Habits|Hábitos/ })
+    .last()
+    .click();
+  await page.getByRole("button", { name: /Previous day|Día anterior/ }).click();
+  await page.locator(".habit-quick", { hasText: "Leer" }).click();
+  await expect(page.locator(".habit-history-point").nth(-2)).toHaveAttribute(
+    "aria-label",
+    /1\/2.*50%/,
+  );
+});
+
 test("Today conserva proporciones de escritorio y se apila sin desbordar", async ({
   page,
 }) => {
@@ -370,6 +435,7 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
 
 test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async ({
   page,
+  isMobile,
 }) => {
   await onboard(page);
   await page
@@ -377,9 +443,9 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
     .last()
     .click();
 
-  await addMovement(page, "expense", "100", "Comida");
-  await addMovement(page, "expense", "300", "Transporte");
-  await addMovement(page, "income", "1000", "Sueldo");
+  await addMovement(page, "expense", "100", "Comida", "fixed");
+  await addMovement(page, "expense", "300", "Transporte", "smallExpense");
+  await addMovement(page, "income", "1000", "Sueldo", "fixed");
 
   const incomeChart = page
     .locator(".finance-chart")
@@ -387,14 +453,22 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
   const expenseChart = page
     .locator(".finance-chart")
     .filter({ has: page.getByRole("heading", { name: /Expense distribution|Distribución de gastos/ }) });
-  await expect(incomeChart.getByRole("button", { name: /Sueldo/ })).toBeVisible();
-  await expect(expenseChart.getByRole("button", { name: /Comida.*25%/ })).toBeVisible();
-  await expect(expenseChart.getByRole("button", { name: /Transporte.*75%/ })).toBeVisible();
+  await expect(incomeChart.getByRole("button", { name: /Fixed|Fijo/ })).toBeVisible();
+  await expect(incomeChart.locator(".donut-segment")).toHaveCount(1);
+  await expect(incomeChart.locator(".donut-segment")).toHaveAttribute(
+    "stroke-dasharray",
+    "100 0",
+  );
+  await expect(expenseChart.locator(".donut-segment")).toHaveCount(2);
+  await expect(expenseChart.getByRole("button", { name: /Fixed.*25%|Fijo.*25%/ })).toBeVisible();
+  await expect(expenseChart.getByRole("button", { name: /Ant expense.*75%|Gasto hormiga.*75%/ })).toBeVisible();
 
   const movements = page
     .locator("section.panel")
     .filter({ has: page.getByRole("heading", { name: /Transactions|Movimientos/ }) });
-  const foodRow = movements.locator(".stat-row", { hasText: "Comida" });
+  if (!isMobile)
+    await expect(movements.getByRole("columnheader")).toHaveCount(5);
+  const foodRow = movements.locator(".transaction-row", { hasText: "100" });
   await foodRow.getByRole("button", { name: /Edit|Editar/ }).click();
   await page.getByLabel(/Amount|Importe/).fill("200");
   await page.getByLabel(/Category|Categoría/).fill("Alimentos");
@@ -402,14 +476,14 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
   await page
     .getByRole("button", { name: /Confirm transaction|Confirmar movimiento/ })
     .click();
-  await expect(expenseChart.getByRole("button", { name: /Alimentos.*40%/ })).toBeVisible();
+  await expect(expenseChart.getByRole("button", { name: /Fixed.*40%|Fijo.*40%/ })).toBeVisible();
 
   page.once("dialog", (dialog) => dialog.accept());
   await movements
-    .locator(".stat-row", { hasText: "Transporte" })
+    .locator(".transaction-row", { hasText: "300" })
     .getByRole("button", { name: /Delete|Eliminar/ })
     .click();
-  await expect(expenseChart.getByRole("button", { name: /Transporte/ })).toHaveCount(0);
+  await expect(expenseChart.getByRole("button", { name: /Ant expense|Gasto hormiga/ })).toHaveCount(0);
 
   await page.getByLabel(/USD savings|Dólares ahorrados/).fill("1200");
   await page.locator(".usd-holdings").getByRole("button", { name: /Save|Guardar/ }).click();
@@ -419,27 +493,31 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
   await page.getByLabel(/Current value|Valor actual/).fill("575");
   await page.locator(".modal").getByRole("button", { name: /Save|Guardar/ }).click();
   const holdings = page.locator(".usd-holdings");
+  await expect(holdings.locator(".holdings-metrics .metric")).toHaveCount(3);
   await expect(holdings.getByText("ETF global")).toBeVisible();
-  await expect(holdings.getByText(/1[.,]775/)).toBeVisible();
-  await expect(holdings.getByText(/\$75\.00$/)).toBeVisible();
+  await expect(holdings.getByText(/USD 1[.,]775/)).toBeVisible();
   const investmentRow = holdings.locator(".stat-row", { hasText: "ETF global" });
   await investmentRow.getByRole("button", { name: /Edit|Editar/ }).click();
   await page.getByLabel(/Current value|Valor actual/).fill("600");
   await page.locator(".modal").getByRole("button", { name: /Save|Guardar/ }).click();
-  await expect(holdings.getByText(/1[.,]800/)).toBeVisible();
-  await expect(holdings.getByText(/\$100\.00$/)).toBeVisible();
+  await expect(holdings.getByText(/USD 1[.,]800/)).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await investmentRow
     .getByRole("button", { name: /Delete|Eliminar/ })
     .click();
   await expect(holdings.getByText(/No investments recorded|Sin inversiones registradas/)).toBeVisible();
-  await expect(holdings.getByText(/\$1[.,]200\.00$/)).toHaveCount(2);
+  await expect(holdings.getByText(/USD 1[.,]200\.00$/)).toHaveCount(2);
 
   const currentMonth = new Date().getMonth() + 1;
   const emptyMonth = currentMonth === 1 ? 2 : 1;
-  await page.getByLabel(/Month|Mes/).selectOption(String(emptyMonth));
+  await expect(page.locator(".month-strip button").first()).not.toHaveText("01");
+  await page.locator(".month-strip button").nth(emptyMonth - 1).click();
   await expect(page.getByText(/No income recorded|Sin ingresos registrados/)).toBeVisible();
   await expect(page.getByText(/No expenses recorded|Sin gastos registrados/)).toBeVisible();
+  const selectedYear = Number(await page.locator(".year-nav strong").textContent());
+  await page.getByRole("button", { name: /Next year|Año siguiente/ }).click();
+  await expect(page.locator(".year-nav strong")).toHaveText(String(selectedYear + 1));
+  await page.getByRole("button", { name: /Current month|Mes actual/ }).click();
 
   await page.setViewportSize({ width: 390, height: 844 });
   const chartBoxes = await page.locator(".finance-chart").evaluateAll((charts) =>
@@ -451,6 +529,7 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
 
 test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   page,
+  isMobile,
 }) => {
   await onboard(page);
   await page
@@ -493,11 +572,17 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   await expect(progressWheel).toBeVisible();
   await expect(progressWheel.locator(".radial-item")).toHaveCount(1);
   const wheelBox = await progressWheel.locator("svg").boundingBox();
+  const wheelContainerBox = await progressWheel.boundingBox();
   const viewport = page.viewportSize();
   expect(wheelBox).not.toBeNull();
+  expect(wheelContainerBox).not.toBeNull();
   expect(viewport).not.toBeNull();
   expect(wheelBox!.width).toBeLessThanOrEqual(viewport!.width);
   expect(Math.abs(wheelBox!.width - wheelBox!.height)).toBeLessThan(2);
+  if (!isMobile)
+    expect(wheelContainerBox!.y + wheelContainerBox!.height).toBeLessThanOrEqual(
+      viewport!.height,
+    );
 });
 
 test("la rueda adapta su representación a una, dos y tres áreas", async ({

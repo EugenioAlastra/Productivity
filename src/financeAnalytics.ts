@@ -1,4 +1,5 @@
 import type {
+  FinancialClassification,
   FinancialTransaction,
   UsdHoldings,
   UsdInvestment,
@@ -28,6 +29,38 @@ export function categoryDistribution(
       percentage: total ? (amountMinor / total) * 100 : 0,
     }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
+export function classificationDistribution(
+  items: FinancialTransaction[],
+  type: FinancialTransaction["type"],
+): DistributionItem[] {
+  const order: FinancialClassification[] =
+    type === "income"
+      ? ["fixed", "variable", "occasional"]
+      : ["fixed", "variable", "smallExpense"];
+  const totals = new Map<FinancialClassification, number>();
+  for (const item of items) {
+    if (item.type !== type) continue;
+    const classification = order.includes(item.classification as FinancialClassification)
+      ? (item.classification as FinancialClassification)
+      : "variable";
+    totals.set(
+      classification,
+      (totals.get(classification) ?? 0) + item.amountMinor,
+    );
+  }
+  const total = [...totals.values()].reduce((sum, value) => sum + value, 0);
+  return order
+    .filter((classification) => totals.has(classification))
+    .map((classification) => {
+      const amountMinor = totals.get(classification) ?? 0;
+      return {
+        category: classification,
+        amountMinor,
+        percentage: total ? (amountMinor / total) * 100 : 0,
+      };
+    });
 }
 
 export function usdHoldingsSummary(
