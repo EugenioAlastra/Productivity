@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   Archive,
@@ -374,37 +374,64 @@ function Onboarding({ profile }: { profile: Profile }) {
   const [nickname, setNickname] = useState(profile.nickname);
   const [areaName, setAreaName] = useState("");
   const [desiredState, setDesiredState] = useState("");
+  const [areaId] = useState(createId);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const savingRef = useRef(false);
   const finish = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError("");
     const now = new Date().toISOString();
-    const areaId = createId();
-    await db.transaction(
-      "rw",
-      [db.profiles, db.quarters, db.areas],
-      async () => {
-        await db.quarters.put({
-          ...quarter,
-          reviewCompleted: false,
-          createdAt: now,
+    try {
+      await withTimeout(
+        db.transaction(
+          "rw",
+          [db.profiles, db.quarters, db.areas],
+          async () => {
+            await db.quarters.put({
+              ...quarter,
+              reviewCompleted: false,
+              createdAt: now,
+            });
+            if (areaName.trim())
+              await db.areas.put({
+                id: areaId,
+                quarterId: quarter.id,
+                year: Number(quarter.id.slice(0, 4)),
+                name: areaName.trim(),
+                desiredState: desiredState.trim(),
+                color: colors[0],
+                archived: false,
+                createdAt: now,
+              });
+            await db.profiles.put({
+              ...profile,
+              nickname: nickname.trim(),
+              onboardingDone: true,
+              setupVersion: SETUP_VERSION,
+            });
+          },
+        ),
+        12_000,
+      );
+      setSaving(false);
+      savingRef.current = false;
+    } catch (error) {
+      if (import.meta.env.DEV)
+        console.error("Onboarding save failed", {
+          type: error instanceof Error ? error.name : "UnknownError",
+          message: error instanceof Error ? error.message : String(error),
         });
-        if (areaName.trim())
-          await db.areas.add({
-            id: areaId,
-            quarterId: quarter.id,
-            year: Number(quarter.id.slice(0, 4)),
-            name: areaName.trim(),
-            desiredState: desiredState.trim(),
-            color: colors[0],
-            archived: false,
-            createdAt: now,
-          });
-        await db.profiles.put({
-          ...profile,
-          nickname: nickname.trim(),
-          onboardingDone: true,
-          setupVersion: SETUP_VERSION,
-        });
-      },
-    );
+      setSaveError(
+        locale === "es"
+          ? "No pudimos guardar la configuración. Intentá nuevamente."
+          : "We couldn't save your setup. Please try again.",
+      );
+      setSaving(false);
+      savingRef.current = false;
+    }
   };
   return (
     <main className="setup-shell compact-setup">
@@ -449,12 +476,25 @@ function Onboarding({ profile }: { profile: Profile }) {
           />
         </label>
         <button
+          type="button"
           className="primary"
-          disabled={!nickname.trim()}
+          disabled={!nickname.trim() || saving}
+          aria-busy={saving}
           onClick={() => void finish()}
         >
-          {locale === "es" ? "Entrar a Productivity" : "Enter Productivity"}
+          {saving
+            ? locale === "es"
+              ? "Guardando…"
+              : "Saving…"
+            : locale === "es"
+              ? "Entrar a Productivity"
+              : "Enter Productivity"}
         </button>
+        {saveError && (
+          <p className="setup-error" role="alert">
+            {saveError}
+          </p>
+        )}
       </section>
     </main>
   );
@@ -2735,6 +2775,18 @@ function percent(value: number, locale: Locale) {
 }
 function signedPercent(value: number, locale: Locale) {
   return `${value >= 0 ? "+" : ""}${percent(value, locale)}`;
+}
+function withTimeout<T>(operation: Promise<T>, milliseconds: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Onboarding storage timed out")),
+      milliseconds,
+    );
+  });
+  return Promise.race([operation, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 function moneyFormatter(locale: Locale, currency: string) {
   return (minor: number) =>

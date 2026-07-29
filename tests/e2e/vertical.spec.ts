@@ -52,6 +52,212 @@ test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
   ).toBeVisible();
 });
 
+test("onboarding móvil persiste sin randomUUID y mantiene estados vacíos", async ({
+  browser,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Los viewports móviles explícitos se prueban una sola vez");
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    const context = await browser.newContext({ viewport });
+    await context.addInitScript(() => {
+      Object.defineProperty(Crypto.prototype, "randomUUID", {
+        configurable: true,
+        value: undefined,
+      });
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByLabel(/Nombre o apodo|Name or nickname/).fill("Alex");
+    await page.getByLabel(/Primera área|First area/).fill("Estudios");
+    await page
+      .getByLabel(/Resultado final|Quarterly final/)
+      .fill("Avanzar durante el trimestre");
+    await page
+      .getByRole("button", {
+        name: /Entrar a Productivity|Enter Productivity/,
+      })
+      .dblclick();
+    await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
+    await expect(
+      page.getByText(/No hay hábitos|No habits|There are no habits/),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Goals|Objetivos/ }).click();
+    await expect(
+      page.locator(".area-card", { hasText: "Estudios" }),
+    ).toHaveCount(1);
+    await page.getByRole("button", { name: /Today|Hoy/ }).click();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /Entrar a Productivity|Enter Productivity/,
+      }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(viewport.width);
+    await context.close();
+  }
+});
+
+test("un error de guardado se informa y permite reintentar sin duplicar", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const originalPut = IDBObjectStore.prototype.put;
+    let failed = false;
+    IDBObjectStore.prototype.put = function (value, ...parameters) {
+      if (
+        !failed &&
+        typeof value === "object" &&
+        value !== null &&
+        "onboardingDone" in value &&
+        value.onboardingDone === true
+      ) {
+        failed = true;
+        throw new DOMException("Simulated write failure", "UnknownError");
+      }
+      return originalPut.call(this, value, ...parameters);
+    };
+  });
+  await page.goto("/");
+  await page.getByLabel(/Nombre o apodo|Name or nickname/).fill("Alex");
+  await page.getByLabel(/Primera área|First area/).fill("Estudios");
+  await page
+    .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
+    .click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: /Entrar a Productivity|Enter Productivity/,
+    }),
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
+    .click();
+  await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
+  await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
+  await expect(page.locator(".area-card", { hasText: "Estudios" })).toHaveCount(
+    1,
+  );
+});
+
+test("la compilación PWA registra y controla la sesión", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "El service worker se valida una sola vez");
+  await page.goto("/");
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length),
+    )
+    .toBeGreaterThan(0);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
+});
+
+test("migra una instalación del esquema anterior y abre Today", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "La migración se valida una sola vez");
+  await page.route("**/*", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<main>setup</main>" }),
+  );
+  await page.goto("/");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("productivity-local", 50);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          for (const name of [
+            "profiles",
+            "quarters",
+            "areas",
+            "projects",
+            "tasks",
+            "habits",
+            "habitLogs",
+            "calendarEvents",
+            "focusSessions",
+            "milestones",
+            "areaQuarterPlans",
+            "monthlyLifeReviews",
+            "monthlyAreaRatings",
+            "workoutRoutines",
+            "exerciseSessions",
+            "sleepLogs",
+            "nutritionLogs",
+            "wellbeingLogs",
+            "financialCategories",
+            "financialTransactions",
+            "budgets",
+            "financialGoals",
+            "areaProgressSnapshots",
+          ])
+            database.createObjectStore(name, { keyPath: "id" });
+          const now = new Date();
+          const quarter = `${now.getFullYear()}-Q${Math.floor(now.getMonth() / 3) + 1}`;
+          request.transaction!.objectStore("profiles").put({
+            id: "local-user",
+            nickname: "Migrado",
+            onboardingDone: true,
+            setupVersion: 2,
+            theme: "dark",
+            accent: "#c7a75a",
+            language: "es",
+            notificationsEnabled: true,
+          });
+          request.transaction!.objectStore("areas").put({
+            id: "legacy-area",
+            quarterId: quarter,
+            year: now.getFullYear(),
+            name: "Área anterior",
+            desiredState: "Continuar",
+            color: "#c7a75a",
+            archived: false,
+            createdAt: now.toISOString(),
+          });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+      }),
+  );
+  await page.unroute("**/*");
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Migrado/ })).toBeVisible();
+  await page.getByRole("button", { name: /Objetivos|Goals/ }).last().click();
+  await expect(
+    page.locator(".area-card", { hasText: "Área anterior" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        new Promise<number>((resolve, reject) => {
+          const request = indexedDB.open("productivity-local");
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const version = request.result.version;
+            request.result.close();
+            resolve(version);
+          };
+        }),
+    ),
+  ).toBe(60);
+});
+
 test("Today completa y desmarca únicamente hábitos programados", async ({
   page,
 }) => {

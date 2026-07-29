@@ -30,6 +30,7 @@ import {
   migrateLegacyTask,
   milestoneToProject,
 } from "./domain";
+import { createLocalId } from "./id";
 
 class ProductivityDatabase extends Dexie {
   profiles!: EntityTable<Profile, "id">;
@@ -234,4 +235,4 @@ function quarterForDate(value: string) {
 }
 
 export const db = new ProductivityDatabase();
-export const createId = () => crypto.randomUUID();
+export const createId = createLocalId;
