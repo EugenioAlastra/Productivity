@@ -30,3 +30,9 @@ npm run build
 ```
 
 Las pruebas E2E requieren `npx playwright install chromium` antes de ejecutar `npm run test:e2e`. No se necesitan credenciales para el modo local.
+
+## Sincronización privada (pendiente de credenciales)
+
+La arquitectura remota elegida es Supabase. Para activarla se necesita crear un proyecto gratuito privado, deshabilitar el registro público, crear el único usuario autorizado y ejecutar `docs/backend/supabase.sql`. No compartas la clave `service_role`: la aplicación sólo deberá recibir la URL y clave pública del proyecto. La conexión aún no está activa y el modo actual continúa siendo exclusivamente local.
+
+El micrófono requiere `https://` o `localhost`. Una dirección LAN `http://192.168...` no es un entorno válido para probar voz en Chrome Android.

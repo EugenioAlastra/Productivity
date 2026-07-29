@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFinancialSpeech } from './financeVoice';
+import { parseFinancialMovements, parseFinancialSpeech } from './financeVoice';
 
 const now = new Date('2026-07-28T12:00:00');
 
@@ -9,6 +9,28 @@ describe('registro financiero local por voz', () => {
       type: 'expense', classification: 'variable', amountMinor: 850000, currency: 'ARS',
       date: '2026-07-27', categoryName: 'Ocio', description: 'Cena con amigos'
     });
+  });
+
+  it('separa un gasto y un ingreso sin dividir comida y bebida', () => {
+    const movements = parseFinancialMovements(
+        'Gasté 10.000 pesos en comida y me entraron 100.000 pesos por el sueldo.',
+        'ARS',
+        now,
+      );
+    expect(movements).toMatchObject([
+      { type: 'expense', amountMinor: 1000000, classification: 'fixed' },
+      { type: 'income', amountMinor: 10000000, classification: 'fixed' },
+    ]);
+    expect(
+      movements.reduce(
+        (balance, item) =>
+          balance + (item.type === 'income' ? 1 : -1) * (item.amountMinor ?? 0),
+        0,
+      ),
+    ).toBe(9000000);
+    expect(
+      parseFinancialMovements('Gasté 20.000 pesos en comida y bebida.', 'ARS', now),
+    ).toHaveLength(1);
   });
 
   it('distingue un gasto hormiga', () => {

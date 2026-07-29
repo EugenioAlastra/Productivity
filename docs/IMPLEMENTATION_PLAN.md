@@ -13,6 +13,15 @@
 | 3 | Privacidad, accesibilidad, errores y endurecimiento | NO INICIADO |
 | 4 | Autenticación, notificaciones, Android y widget | Android/widget pendientes |
 | 5 | Cierre, evidencias e informe final | NO INICIADO |
+| R6 | Voz financiera múltiple y fecha universal | IMPLEMENTADO; validación local en curso |
+| R7 | Sincronización privada single-user | BLOQUEADO por proyecto y credenciales Supabase |
+
+## Bloque R6/R7
+
+- Voz: permiso y contexto seguro explícitos, estados iniciar/detener, errores visibles, segmentación múltiple, edición individual y confirmación atómica.
+- Fechas: representación visible centralizada `DD/MM/AAAA`, independiente del idioma y sin conversión UTC para valores de fecha.
+- Sincronización: contrato LWW, tombstones, IDs globales y migración idempotente probados; esquema remoto con RLS preparado.
+- Bloqueo: falta crear el proyecto Supabase, ejecutar `docs/backend/supabase.sql` y aportar URL/clave pública. No se afirma sincronización real hasta completar pruebas con dos dispositivos.
 
 ## Orden del Checkpoint 1
 

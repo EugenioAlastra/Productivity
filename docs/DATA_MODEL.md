@@ -83,3 +83,11 @@
 - Borrado lógico solo cuando se requiera sincronización o deshacer; eliminación definitiva disponible.
 - Contenido personal no se incluye en eventos analíticos.
 - Toda inferencia tiene `pending`, `confirmed`, `rejected` o `corrected`.
+
+## Sincronización single-user preparada
+
+- `SyncRecord` envuelve cada entidad con `id`, `ownerId`, `entityType`, `payload`, `createdAt`, `updatedAt`, `deletedAt` y `syncStatus`.
+- La identidad no depende de título, fecha ni importe; los UUID del cliente evitan colisiones.
+- La última escritura válida prevalece. Un `deletedAt` posterior prevalece sobre una copia activa y evita resurrecciones.
+- `productivity_migrations` registra `owner:dexie-vN` para que la carga inicial sea idempotente.
+- El esquema remoto está en `docs/backend/supabase.sql`. La escritura remota y migración no se activan hasta disponer de autenticación y RLS verificadas.

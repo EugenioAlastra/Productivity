@@ -28,3 +28,6 @@
 | R-024 | Bloque R5 | Pesos iguales automáticos y objetivo simplificado | Regla de dominio | R5 | Alta | VERIFICADO | cálculo, migración v6 y pruebas | ADR-007 |
 | R-025 | Bloque R5 | Navegación final de seis destinos e interfaz compacta | Transversal | R5 | Alta | VERIFICADO | E2E responsive y tokens compactos | ADR-007 |
 | R-026 | Bloque R5 | i18n completa del alcance visible restante | Transversal | R5 | Alta | VERIFICADO | diccionario único, Intl y E2E | ADR-007 |
+| R-027 | Solicitud 29/07/2026 | Sincronización privada bidireccional single-user | Transversal | R7 | Crítica | BLOQUEADO | Contratos y pruebas en `src/sync.ts`; esquema RLS en `docs/backend/supabase.sql` | Falta proyecto/credenciales públicas y prueba en dos dispositivos; ADR-008 |
+| R-028 | Solicitud 29/07/2026 | Voz financiera con múltiples movimientos y confirmación | MVP ampliado | R6 | Crítica | IMPLEMENTADO LOCALMENTE | `src/financeVoice.ts`, diálogo editable, guardado Dexie atómico y pruebas | Validación real Chrome Android/PWA requiere despliegue HTTPS |
+| R-029 | Solicitud 29/07/2026 | Toda fecha visible en DD/MM/AAAA | Transversal | R6 | Crítica | IMPLEMENTADO LOCALMENTE | `src/dates.ts`, campos accesibles y pruebas | Auditoría E2E visual pendiente |

@@ -11,6 +11,14 @@
 - Un proveedor remoto de IA no se habilita sin revisión contractual, privacidad y costo.
 - HTTPS, cifrado remoto, MFA administrativo, backups y auditoría completa son gates previos a usuarios reales, no capacidades que se declaren anticipadamente.
 
+## Acceso privado y sincronización
+
+- La arquitectura seleccionada usa Supabase Auth y políticas RLS `auth.uid() = owner_id`; no habrá registro público.
+- Sólo se usarán URL y clave pública/anon en el frontend. La clave `service_role`, contraseñas y secretos administrativos nunca se incorporan al cliente.
+- IndexedDB sigue siendo la copia local para carga rápida y acciones sin conexión; no se elimina después de migrar.
+- El proyecto remoto todavía no existe/configura. Por ello los datos permanecen locales y no debe asumirse privacidad remota ni sincronización activa.
+- El navegador puede implementar Web Speech mediante servicios del proveedor del navegador. Productivity no conserva audio, pero el usuario debe revisar la política de Chrome antes de usar voz con datos sensibles.
+
 ## Datos históricos de Salud y Finanzas
 
 - Los registros se guardan exclusivamente en IndexedDB local y se incluyen en la exportación iniciada por el usuario.

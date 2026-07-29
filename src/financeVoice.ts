@@ -16,7 +16,7 @@ export interface FinancialVoiceDraft {
 export function parseFinancialSpeech(transcript: string, defaultCurrency: string, now = new Date()): FinancialVoiceDraft {
   const normalized = transcript.trim();
   const lower = normalized.toLocaleLowerCase('es');
-  const income = /(depositaron|cobr[eé]|recib[ií]|ingres[oó]|sueldo|vend[ií]|venta)/.test(lower);
+  const income = /(entraron|depositaron|cobr[eé]|recib[ií]|ingres[oó]|sueldo|vend[ií]|venta)/.test(lower);
   const type: FinancialTransaction['type'] = income ? 'income' : 'expense';
   const amountMinor = parseAmountMinor(lower);
   const mentionedCurrency = /\b(d[oó]lares?|usd)\b/.test(lower) ? 'USD' : /\b(euros?|eur)\b/.test(lower) ? 'EUR' : /\b(pesos?|ars)\b/.test(lower) ? 'ARS' : defaultCurrency;
@@ -32,6 +32,28 @@ export function parseFinancialSpeech(transcript: string, defaultCurrency: string
   };
 }
 
+export function parseFinancialMovements(
+  transcript: string,
+  defaultCurrency: string,
+  now = new Date(),
+): FinancialVoiceDraft[] {
+  const segments = splitFinancialMovements(transcript);
+  return segments.map((segment) =>
+    parseFinancialSpeech(segment, defaultCurrency, now),
+  );
+}
+
+export function splitFinancialMovements(transcript: string): string[] {
+  const normalized = transcript.trim();
+  if (!normalized) return [""];
+  const action =
+    "(?:gast(?:é|e)|pagu(?:é|e)|compr(?:é|e)|me\\s+(?:entraron|depositaron)|cobr(?:é|e)|recib(?:í|i)|ingres(?:ó|o)|vend(?:í|i))";
+  return normalized
+    .split(new RegExp(`(?:[!?]+|\\.(?=\\s+[A-ZÁÉÍÓÚ])|,?\\s+(?:también|después|además)\\s+|\\s+y\\s+(?=${action}\\b))`, "u"))
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 function parseAmountMinor(text: string) {
   const match = text.match(/\b(\d{1,3}(?:[.\s]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:pesos?|d[oó]lares?|euros?|ars|usd|eur)?\b/);
   if (!match) return undefined;
@@ -44,6 +66,7 @@ function inferClassification(text: string, type: FinancialTransaction['type'], r
   if (recurring || /\b(sueldo|salario)\b/.test(text)) return 'fixed';
   if (type === 'income') return /(vend[ií]|venta|regalo|trabajo aislado)/.test(text) ? 'occasional' : /(comisi[oó]n|ventas)/.test(text) ? 'variable' : undefined;
   if (/(caf[eé]|medialuna|golosina|snack)/.test(text)) return 'smallExpense';
+  if (/\b(comida|alimentaci[oó]n)\b/.test(text)) return 'fixed';
   if (/\b(cena|salida|supermercado|combustible|ropa)\b/.test(text)) return 'variable';
   return undefined;
 }

@@ -44,7 +44,11 @@ import {
   quarterFor,
   quartersForYear,
 } from "./domain";
-import { parseFinancialSpeech, type FinancialVoiceDraft } from "./financeVoice";
+import {
+  parseFinancialMovements,
+  type FinancialVoiceDraft,
+} from "./financeVoice";
+import { formatDisplayDate, parseDisplayDate } from "./dates";
 
 type Tab = "today" | "goals" | "habits" | "finance" | "progress" | "settings";
 type Locale = Profile["language"];
@@ -179,6 +183,9 @@ const copy = {
     transcript: "Transcripción",
     preview: "Vista previa editable",
     listen: "Empezar a escuchar",
+    stopListening: "Detener grabación",
+    recordAgain: "Volver a grabar",
+    confirmAll: "Confirmar todos",
     listening: "Escuchando…",
     voiceUnavailable:
       "El reconocimiento de voz no está disponible. Podés escribir la transcripción.",
@@ -320,6 +327,9 @@ const copy = {
     transcript: "Transcript",
     preview: "Editable preview",
     listen: "Start listening",
+    stopListening: "Stop recording",
+    recordAgain: "Record again",
+    confirmAll: "Confirm all",
     listening: "Listening…",
     voiceUnavailable:
       "Speech recognition is unavailable. You can type the transcript.",
@@ -1264,6 +1274,7 @@ function HabitsPage({
   quarter: ReturnType<typeof quarterFor>;
   onHabit: (habit: Habit | "new") => void;
 }) {
+  void quarter;
   const [filter, setFilter] = useState("all");
   const [date, setDate] = useState(localDate(new Date()));
   const visible = habits.filter(
@@ -1278,14 +1289,7 @@ function HabitsPage({
           <p>{tx(locale, "habitHelp")}</p>
         </div>
         <div className="toolbar-actions">
-          <input
-            aria-label={tx(locale, "date")}
-            type="date"
-            max={localDate(new Date())}
-            min={quarter.startsAt}
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
+          <DateInput value={date} onChange={setDate} />
           <button className="primary" onClick={() => onHabit("new")}>
             <CirclePlus />
             {tx(locale, "addHabit")}
@@ -1640,9 +1644,7 @@ function MonthSelector({
               aria-current={month === value ? "date" : undefined}
               onClick={() => onChange(year, value)}
             >
-              {new Intl.DateTimeFormat(locale, { month: "short" }).format(
-                new Date(2026, index, 1),
-              )}
+              {String(value).padStart(2, "0")}
             </button>
           );
         })}
@@ -1945,14 +1947,7 @@ function GoalDialog({
         </label>
         <label>
           {tx(locale, "deadline")}
-          <input
-            required
-            type="date"
-            min={quarter.startsAt}
-            max={quarter.endsAt}
-            value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
+          <DateInput value={endDate} onChange={setEndDate} />
         </label>
         {!validDate && (
           <p className="field-error" role="alert">
@@ -2171,6 +2166,7 @@ function MovementDialog({
   onClose: () => void;
 }) {
   const [type, setType] = useState<"income" | "expense">("expense");
+  const [date, setDate] = useState(() => localDate(new Date()));
   return (
     <Modal onClose={onClose}>
       <form
@@ -2182,7 +2178,7 @@ function MovementDialog({
             type,
             amountMinor: Math.round(Number(data.get("amount")) * 100),
             currency,
-            date: String(data.get("date")),
+            date,
             categoryName: String(data.get("category") || "") || undefined,
             classification:
               (String(
@@ -2215,12 +2211,7 @@ function MovementDialog({
         </label>
         <label>
           {tx(locale, "date")}
-          <input
-            required
-            name="date"
-            type="date"
-            defaultValue={localDate(new Date())}
-          />
+          <DateInput value={date} onChange={setDate} />
         </label>
         <label>
           {tx(locale, "category")}
@@ -2268,15 +2259,29 @@ function FinanceVoiceDialog({
   onClose: () => void;
 }) {
   const [transcript, setTranscript] = useState("");
-  const [draft, setDraft] = useState<FinancialVoiceDraft>(() =>
-    parseFinancialSpeech("", currency),
+  const [drafts, setDrafts] = useState<FinancialVoiceDraft[]>(() =>
+    parseFinancialMovements("", currency),
   );
   const [message, setMessage] = useState("");
+  const [recording, setRecording] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | undefined>(undefined);
   const parse = (value: string) => {
     setTranscript(value);
-    setDraft(parseFinancialSpeech(value, currency));
+    setDrafts(parseFinancialMovements(value, currency));
   };
-  const listen = () => {
+  const listen = async () => {
+    if (!window.isSecureContext) {
+      setMessage(
+        locale === "es"
+          ? "El micrófono requiere HTTPS o localhost."
+          : "The microphone requires HTTPS or localhost.",
+      );
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMessage(tx(locale, "voiceUnavailable"));
+      return;
+    }
     const Speech =
       (window as SpeechWindow).SpeechRecognition ??
       (window as SpeechWindow).webkitSpeechRecognition;
@@ -2284,10 +2289,30 @@ function FinanceVoiceDialog({
       setMessage(tx(locale, "voiceUnavailable"));
       return;
     }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      setMessage(
+        denied
+          ? locale === "es"
+            ? "Permiso de micrófono rechazado. Habilitalo en el navegador o escribí la transcripción."
+            : "Microphone permission was denied. Enable it in the browser or type the transcript."
+          : tx(locale, "voiceError"),
+      );
+      return;
+    }
     const recognition = new Speech();
+    recognitionRef.current = recognition;
     recognition.lang = locale === "es" ? "es-AR" : "en-US";
     recognition.interimResults = false;
-    recognition.continuous = false;
+    recognition.continuous = true;
+    recognition.onstart = () => setRecording(true);
+    recognition.onend = () => {
+      setRecording(false);
+      recognitionRef.current = undefined;
+    };
     recognition.onresult = (event) =>
       parse(
         Array.from(
@@ -2295,38 +2320,67 @@ function FinanceVoiceDialog({
           (_, index) => event.results[index][0].transcript,
         ).join(" "),
       );
-    recognition.onerror = () => setMessage(tx(locale, "voiceError"));
-    recognition.start();
+    recognition.onerror = (event) => {
+      setRecording(false);
+      setMessage(
+        event.error === "not-allowed"
+          ? locale === "es"
+            ? "Permiso de micrófono rechazado."
+            : "Microphone permission was denied."
+          : tx(locale, "voiceError"),
+      );
+    };
+    try {
+      recognition.start();
+    } catch {
+      setMessage(tx(locale, "voiceError"));
+      return;
+    }
     setMessage(tx(locale, "listening"));
   };
+  const stop = () => recognitionRef.current?.stop();
+  useEffect(
+    () => () => recognitionRef.current?.abort(),
+    [],
+  );
   const save = async () => {
-    if (
-      !draft.amountMinor ||
-      !isValidFinancialClassification(draft.type, draft.classification)
-    )
-      return;
-    await db.financialTransactions.add({
-      id: createId(),
-      type: draft.type,
-      amountMinor: draft.amountMinor,
-      currency: draft.currency,
-      date: draft.date,
-      categoryName: draft.categoryName,
-      classification: draft.classification,
-      description: draft.description,
-      paymentMethod: draft.paymentMethod,
-      recurring: draft.recurring,
-      createdAt: new Date().toISOString(),
+    if (!drafts.every(validFinancialDraft)) return;
+    const createdAt = new Date().toISOString();
+    await db.transaction("rw", db.financialTransactions, async () => {
+      await db.financialTransactions.bulkAdd(
+        drafts.map((draft) => ({
+          id: createId(),
+          type: draft.type,
+          amountMinor: draft.amountMinor!,
+          currency: draft.currency,
+          date: draft.date,
+          categoryName: draft.categoryName,
+          classification: draft.classification,
+          description: draft.description,
+          paymentMethod: draft.paymentMethod,
+          recurring: draft.recurring,
+          createdAt,
+        })),
+      );
     });
     onClose();
   };
+  const update = (index: number, patch: Partial<FinancialVoiceDraft>) =>
+    setDrafts((current) =>
+      current.map((draft, draftIndex) =>
+        draftIndex === index ? { ...draft, ...patch } : draft,
+      ),
+    );
   return (
     <Modal onClose={onClose}>
       <div className="import-dialog">
         <h2>{tx(locale, "voice")}</h2>
-        <button className="primary fit" onClick={listen}>
+        <button
+          className="primary fit"
+          onClick={recording ? stop : () => void listen()}
+        >
           <Volume2 />
-          {tx(locale, "listen")}
+          {tx(locale, recording ? "stopListening" : "listen")}
         </button>
         <label>
           {tx(locale, "transcript")}
@@ -2337,16 +2391,26 @@ function FinanceVoiceDialog({
         </label>
         <p role="status">{message}</p>
         <h3>{tx(locale, "preview")}</h3>
+        {drafts.map((draft, index) => (
+          <section className="panel voice-draft" key={index}>
+            <button
+              className="danger-button"
+              aria-label={`${tx(locale, "remove")} ${index + 1}`}
+              onClick={() =>
+                setDrafts((current) => current.filter((_, item) => item !== index))
+              }
+            >
+              {tx(locale, "remove")}
+            </button>
         <label>
           {tx(locale, "type")}
           <select
             value={draft.type}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 type: event.target.value as "income" | "expense",
                 classification: undefined,
-              }))
+              })
             }
           >
             <option value="expense">{tx(locale, "expense")}</option>
@@ -2360,33 +2424,26 @@ function FinanceVoiceDialog({
             type="number"
             value={draft.amountMinor ? draft.amountMinor / 100 : ""}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 amountMinor:
                   Math.round(Number(event.target.value) * 100) || undefined,
-              }))
+              })
             }
+            aria-invalid={!draft.amountMinor}
           />
         </label>
         <label>
           {tx(locale, "date")}
-          <input
-            type="date"
-            value={draft.date}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, date: event.target.value }))
-            }
-          />
+          <DateInput value={draft.date} onChange={(date) => update(index, { date })} />
         </label>
         <label>
           {tx(locale, "category")}
           <input
             value={draft.categoryName ?? ""}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 categoryName: event.target.value,
-              }))
+              })
             }
           />
         </label>
@@ -2395,11 +2452,10 @@ function FinanceVoiceDialog({
           <select
             value={draft.classification ?? ""}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 classification:
                   (event.target.value as FinancialClassification) || undefined,
-              }))
+              })
             }
           >
             <option value="">{tx(locale, "none")}</option>
@@ -2417,10 +2473,9 @@ function FinanceVoiceDialog({
           <input
             value={draft.description ?? ""}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 description: event.target.value,
-              }))
+              })
             }
           />
         </label>
@@ -2429,23 +2484,24 @@ function FinanceVoiceDialog({
           <input
             value={draft.paymentMethod ?? ""}
             onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
+              update(index, {
                 paymentMethod: event.target.value,
-              }))
+              })
             }
           />
         </label>
+          </section>
+        ))}
         <footer>
           <button className="ghost" onClick={onClose}>
             {tx(locale, "cancel")}
           </button>
           <button
             className="primary"
-            disabled={!draft.amountMinor}
+            disabled={!drafts.length || !drafts.every(validFinancialDraft)}
             onClick={() => void save()}
           >
-            {tx(locale, "confirm")}
+            {tx(locale, "confirmAll")}
           </button>
         </footer>
       </div>
@@ -2746,24 +2802,49 @@ function statusLabel(status: AreaStatus, locale: Locale) {
   );
 }
 function formatDate(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(value.length === 10 ? `${value}T12:00:00` : value));
+  void locale;
+  return formatDisplayDate(value);
 }
 function formatShortDate(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
-    day: "numeric",
-    month: "short",
-  }).format(new Date(`${value}T12:00:00`));
+  void locale;
+  return formatDisplayDate(value);
 }
 function formatLongDate(value: Date, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(value);
+  void locale;
+  return formatDisplayDate(value);
+}
+function validFinancialDraft(draft: FinancialVoiceDraft) {
+  return Boolean(
+    draft.amountMinor &&
+      draft.date &&
+      isValidFinancialClassification(draft.type, draft.classification),
+  );
+}
+function DateInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [visible, setVisible] = useState(() => formatDisplayDate(value));
+  useEffect(() => setVisible(formatDisplayDate(value)), [value]);
+  const normalized = parseDisplayDate(visible);
+  return (
+    <input
+      inputMode="numeric"
+      placeholder="DD/MM/AAAA"
+      aria-label="DD/MM/AAAA"
+      value={visible}
+      aria-invalid={!normalized}
+      onChange={(event) => {
+        const next = event.target.value;
+        setVisible(next);
+        const parsed = parseDisplayDate(next);
+        if (parsed) onChange(parsed);
+      }}
+    />
+  );
 }
 function number(value: number, locale: Locale) {
   return new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
@@ -2876,13 +2957,20 @@ interface SpeechResult {
 interface SpeechEvent {
   results: { length: number; [index: number]: SpeechResult };
 }
+interface SpeechErrorEvent {
+  error: string;
+}
 interface SpeechRecognitionLike {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
   onresult: (event: SpeechEvent) => void;
-  onerror: () => void;
+  onerror: (event: SpeechErrorEvent) => void;
+  onstart: () => void;
+  onend: () => void;
   start(): void;
+  stop(): void;
+  abort(): void;
 }
 interface SpeechConstructor {
   new (): SpeechRecognitionLike;
