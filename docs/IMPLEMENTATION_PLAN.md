@@ -1,5 +1,10 @@
 # Plan de implementación
 
+Mantenimiento 13/12/2026: dependencias actualizadas. `npm audit --omit=dev`
+sin vulnerabilidades; React Router retirado por no usarse; `@vercel/node`
+sustituido por tipos locales; Vitest 5, vite-plugin-pwa 2 y Playwright fijado
+al navegador instalado. `api/` pasa a estar cubierto por `npm run typecheck`.
+
 Mejora 13/12/2026: IMPLEMENTADA LOCALMENTE la sincronización robusta (ADR-039).
 Las ediciones hechas durante una subida quedan pendientes en lugar de perderse,
 las descargas se aplican en una transacción sin suspender la cola, se paginan y

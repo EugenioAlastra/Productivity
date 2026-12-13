@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "../_http";
 import webpush from "web-push";
 
 const OFFSETS = [7, 3, 0] as const;
