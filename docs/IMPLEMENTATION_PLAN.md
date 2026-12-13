@@ -1,5 +1,14 @@
 # Plan de implementación
 
+Mejora 13/12/2026: IMPLEMENTADA LOCALMENTE la sincronización robusta (ADR-039).
+Las ediciones hechas durante una subida quedan pendientes en lugar de perderse,
+las descargas se aplican en una transacción sin suspender la cola, se paginan y
+pasan a ser incrementales con `server_updated_at` cuando se ejecute
+`docs/backend/supabase-v3-server-cursor.sql`. El modo local sin Supabase usa la
+base `productivity-signed-out`. La suite E2E vuelve a quedar completa en verde:
+las 15 fallas previas se debían al nombre de base, al error de sincronización en
+modo local y a pruebas dependientes de la fecha actual.
+
 Mejora 04/10/2026: VERIFICADA Y DESPLEGADA la continuidad del progreso entre
 trimestres. La rueda hereda el cierre anterior, descuenta proporcionalmente cada
 objetivo una vez vencido y permite recuperar el valor al completar objetivos
@@ -78,6 +87,7 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 | R14 | Orientación, avance diario y navegación desde calendarios | VERIFICADO Y DESPLEGADO |
 | R15 | Mejor racha histórica en Today y Habits | VERIFICADO Y DESPLEGADO |
 | R16 | Progreso acumulado y recuperable entre trimestres | VERIFICADO Y DESPLEGADO |
+| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | EN CURSO |
 
 ## Bloque R6/R7
 

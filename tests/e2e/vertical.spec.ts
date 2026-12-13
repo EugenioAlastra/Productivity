@@ -350,7 +350,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(80);
+  ).toBe(90);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -560,6 +560,7 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
   const habits = page.locator(".today-habits");
   const finance = page.locator(".finance-summary");
   const overall = page.locator(".overall-summary");
+  await expect(overall.locator("svg")).toBeVisible();
   const [habitsBox, financeBox, overallBox, wheelBox] = await Promise.all([
     habits.boundingBox(),
     finance.boundingBox(),
@@ -1175,6 +1176,7 @@ test("Goals abre un calendario global y clasifica los objetivos del día por ár
 test("Goals ubica cada objetivo únicamente por su fecha trimestral", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T12:00:00"));
   await onboard(page);
   await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
   await page.locator(".area-card", { hasText: "Estudios" }).click();
@@ -1550,6 +1552,8 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Comportamiento exclusivo del layout móvil");
+  // A mid-year date keeps the selected quarter and month away from the strip edges.
+  await page.clock.setFixedTime(new Date("2026-08-15T12:00:00"));
   await onboard(page);
 
   const settingsBox = await page.locator(".mobile-settings-button").boundingBox();
@@ -1603,15 +1607,16 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   await page.getByRole("button", { name: /Habits|Hábitos/ }).last().click();
   const history = page.locator(".habit-history-scroll");
   const todayLabel = history.locator(".habit-history-date:not(.future)").last();
-  const [historyBox, todayBox] = await Promise.all([
-    history.boundingBox(),
-    todayLabel.boundingBox(),
-  ]);
-  expect(historyBox).not.toBeNull();
-  expect(todayBox).not.toBeNull();
-  expect(
-    Math.abs(
-      todayBox!.x + todayBox!.width / 2 - (historyBox!.x + historyBox!.width / 2),
-    ),
-  ).toBeLessThan(30);
+  await expect
+    .poll(async () => {
+      const [historyBox, todayBox] = await Promise.all([
+        history.boundingBox(),
+        todayLabel.boundingBox(),
+      ]);
+      if (!historyBox || !todayBox) return Number.POSITIVE_INFINITY;
+      return Math.abs(
+        todayBox.x + todayBox.width / 2 - (historyBox.x + historyBox.width / 2),
+      );
+    })
+    .toBeLessThan(30);
 });

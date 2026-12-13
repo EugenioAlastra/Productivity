@@ -1004,13 +1004,15 @@ function Workspace({
           />
           <strong>Productivity</strong>
         </div>
-        <button
-          className={`sync-indicator ${syncState.status}`}
-          onClick={() => void synchronize()}
-          title={syncState.message}
-        >
-          {syncLabel(syncState, locale)}
-        </button>
+        {supabaseConfigured && (
+          <button
+            className={`sync-indicator ${syncState.status}`}
+            onClick={() => void synchronize()}
+            title={syncState.message}
+          >
+            {syncLabel(syncState, locale)}
+          </button>
+        )}
         {syncState.status === "error" && syncState.message && (
           <small className="sync-error" role="alert">
             {syncState.message}
