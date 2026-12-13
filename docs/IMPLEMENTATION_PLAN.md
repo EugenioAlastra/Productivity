@@ -120,7 +120,7 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 | R14 | Orientación, avance diario y navegación desde calendarios | VERIFICADO Y DESPLEGADO |
 | R15 | Mejor racha histórica en Today y Habits | VERIFICADO Y DESPLEGADO |
 | R16 | Progreso acumulado y recuperable entre trimestres | VERIFICADO Y DESPLEGADO |
-| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | EN CURSO |
+| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | VERIFICADO LOCALMENTE (lint, typecheck, 114 unitarias, 50 E2E, build); despliegue y migración SQL pendientes |
 
 ## Bloque R6/R7
 
