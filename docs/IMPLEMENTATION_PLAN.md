@@ -1,6 +1,11 @@
 # Plan de implementación
 
-Pruebas 13/12/2026: 114 unitarias. Se agregan pruebas de componentes con
+Recordatorios 13/12/2026: el cron diario (09:00 UTC = 06:00 Argentina, R-083)
+consulta sólo los objetivos de usuarios con suscripción activa, pagina la
+lectura, tolera zonas horarias inválidas y deja de insistir con una suscripción
+descartada (404/410). Las reglas viven en `api/_reminders.ts` con 5 pruebas.
+
+Pruebas 13/12/2026: 109 unitarias. Se agregan pruebas de componentes con
 Testing Library (Modal, ConfirmHost), del adaptador de Supabase extraído a
 `src/supabaseRemote.ts` (paginación, cursor, compatibilidad) y del motor de
 sincronización; Playwright queda fijado a la versión del navegador.

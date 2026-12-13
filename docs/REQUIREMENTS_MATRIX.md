@@ -2,6 +2,7 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-094 | Revisión 13/12/2026 | Cron de recordatorios acotado a suscriptores, paginado y con reglas probadas | Integración externa y rendimiento | R17 | Media | IMPLEMENTADO LOCALMENTE | `api/_reminders.ts`, `api/_reminders.test.ts`; `api/` incluido en typecheck | Horario 09:00 UTC conservado por R-083; ADR-023 |
 | R-093 | Revisión 13/12/2026 | Diálogos operables con teclado y lector de pantalla, confirmaciones dentro de la app y gráficos con valores accesibles | Accesibilidad y UX | R17 | Alta | IMPLEMENTADO LOCALMENTE | `Modal`, `ConfirmHost`, `confirmAction`; E2E de Escape/foco/cancelación móvil y escritorio | Deshacer eliminaciones fuera de alcance; ADR-041 |
 | R-092 | Revisión 13/12/2026 | Todos los textos visibles en español e inglés mediante claves de traducción | i18n | R17 | Alta | IMPLEMENTADO LOCALMENTE | `src/i18n/copy.ts` (`tx`, `txf`, `browserLocale`, `intlLocale`); `copy.test.ts` paridad de claves y marcadores | Excepción deliberada: formato visible `DD/MM/AAAA` (ADR R6); textos del cron en `api/` siguen bilingües en el servidor |
 | R-091 | Revisión 13/12/2026 | Primera carga de la PWA instalada liviana: sólo precachear recursos usados sin conexión | Rendimiento y PWA | R17 | Media | IMPLEMENTADO LOCALMENTE | Precache 5,1 MB → 875 kB (`dist/sw.js`); E2E de PWA y logo aprobados | ADR-020 (versionado de logo) se mantiene |
