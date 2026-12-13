@@ -22,14 +22,14 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Install icons are fetched by the browser when installing; only the
+      // small icons used offline (favicon, notifications, UI) are precached.
+      includeManifestIcons: false,
       includeAssets: [
         'assets/favicon-48-v3.png',
         'assets/apple-touch-icon-v3.png',
-        'assets/pwa-maskable-192-v3.png',
-        'assets/pwa-maskable-512-v3.png',
-        'assets/productivity-symbol-v2.png',
-        'assets/productivity-symbol-ui-v2.png',
-        'assets/productivity-wordmark.png'
+        'assets/pwa-192-v3.png',
+        'assets/productivity-symbol-ui-v2.png'
       ],
       manifest: {
         name: 'Productivity',
@@ -54,7 +54,8 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}']
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['**/pwa-*512*.png', '**/pwa-maskable-*.png']
       }
     })
   ]

@@ -1,5 +1,10 @@
 # Plan de implementación
 
+Rendimiento 13/12/2026: precache del service worker reducido de 5,1 MB a
+875 kB. Se retiraron 10 iconos obsoletos, los originales de marca se movieron a
+`docs/brand/` y los iconos de instalación de 512 px dejaron de precachearse
+(el navegador los descarga al instalar).
+
 Refactor 13/12/2026: `src/App.tsx` (5.450 líneas) dividido en `app/`, `pages/`,
 `components/` e `i18n/` sin cambios de comportamiento; páginas con carga
 diferida y chunks de proveedor. Código propio inicial ~86 kB (ADR-040).
