@@ -8,10 +8,12 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
-        'assets/favicon-48.png',
-        'assets/apple-touch-icon.png',
-        'assets/productivity-symbol.png',
-        'assets/productivity-symbol-ui.png',
+        'assets/favicon-48-v3.png',
+        'assets/apple-touch-icon-v3.png',
+        'assets/pwa-maskable-192-v3.png',
+        'assets/pwa-maskable-512-v3.png',
+        'assets/productivity-symbol-v2.png',
+        'assets/productivity-symbol-ui-v2.png',
         'assets/productivity-wordmark.png'
       ],
       manifest: {
@@ -21,15 +23,22 @@ export default defineConfig({
         theme_color: '#11120f',
         background_color: '#f5f2ea',
         display: 'standalone',
+        id: '/',
         start_url: '/',
+        scope: '/',
         icons: [
-          { src: '/assets/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/assets/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
+          { src: '/assets/pwa-192-v3.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/assets/pwa-512-v3.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/assets/pwa-maskable-192-v3.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/assets/pwa-maskable-512-v3.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {
+        importScripts: ['/push-sw.js'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}']
       }
     })

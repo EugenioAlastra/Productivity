@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyUsdAdjustment,
   categoryDistribution,
   classificationDistribution,
+  descriptionBreakdown,
+  newestTransactionsFirst,
   usdHoldingsSummary,
+  visibleUsdInvestments,
 } from "./financeAnalytics";
 import type { FinancialTransaction, UsdInvestment } from "./domain";
 
@@ -21,7 +25,52 @@ const transaction = (
   createdAt: "2026-07-29T12:00:00Z",
 });
 
+describe("orden de movimientos financieros", () => {
+  it("usa el instante de registro, del mas reciente al mas antiguo", () => {
+    const oldest = { ...transaction("oldest", "expense", 100, "A"), createdAt: "2026-08-05T10:15:00Z" };
+    const newest = { ...transaction("newest", "income", 200, "B"), createdAt: "2026-08-05T10:17:00Z" };
+    const middle = { ...transaction("middle", "expense", 300, "C"), createdAt: "2026-08-05T10:16:00Z" };
+
+    expect(newestTransactionsFirst([oldest, newest, middle]).map((item) => item.id))
+      .toEqual(["newest", "middle", "oldest"]);
+  });
+});
+
 describe("analítica financiera manual", () => {
+  it("suma aportes USD y resta retiros en la categoría elegida", () => {
+    expect(applyUsdAdjustment(100_000, 250)).toBe(125_000);
+    expect(applyUsdAdjustment(100_000, -250)).toBe(75_000);
+    expect(applyUsdAdjustment(100_000, 0)).toBe(100_000);
+  });
+
+  it("oculta ajustes rápidos sin excluirlos del total invertido", () => {
+    const investments: UsdInvestment[] = [
+      {
+        id: "visible",
+        name: "ETF",
+        investedMinor: 50_000,
+        currentMinor: 50_000,
+        updatedDate: "2026-07-31",
+        createdAt: "2026-07-31T00:00:00Z",
+      },
+      {
+        id: "adjustment",
+        name: "Inversión registrada",
+        balanceAdjustment: true,
+        investedMinor: -10_000,
+        currentMinor: -10_000,
+        updatedDate: "2026-07-31",
+        createdAt: "2026-07-31T00:00:00Z",
+      },
+    ];
+    expect(visibleUsdInvestments(investments).map((item) => item.id)).toEqual([
+      "visible",
+    ]);
+    expect(usdHoldingsSummary(undefined, investments).currentInvestments).toBe(
+      40_000,
+    );
+  });
+
   it("agrupa categorías y calcula porcentajes", () => {
     expect(
       categoryDistribution(
@@ -59,6 +108,25 @@ describe("analítica financiera manual", () => {
     ]);
   });
 
+  it("desglosa una clasificacion por descripcion y ordena por aporte", () => {
+    expect(
+      descriptionBreakdown(
+        [
+          { ...transaction("1", "income", 3000, "Otros"), classification: "occasional", description: "Venta" },
+          { ...transaction("2", "income", 2000, "Otros"), classification: "occasional", description: " Clase " },
+          { ...transaction("3", "income", 1000, "Otros"), classification: "occasional", description: "Venta" },
+          { ...transaction("4", "income", 500, "Otros"), classification: "fixed", description: "Sueldo" },
+        ],
+        "income",
+        "occasional",
+        "Sin descripcion",
+      ),
+    ).toEqual([
+      { description: "Venta", amountMinor: 4000 },
+      { description: "Clase", amountMinor: 2000 },
+    ]);
+  });
+
   it("mantiene USD separado y calcula patrimonio", () => {
     const investments: UsdInvestment[] = [
       {
@@ -80,16 +148,34 @@ describe("analítica financiera manual", () => {
     ];
     expect(
       usdHoldingsSummary(
-        { id: "usd-holdings", savingsMinor: 200_000, updatedAt: "2026-07-27" },
+        {
+          id: "usd-holdings",
+          savingsMinor: 200_000,
+          cashSavingsMinor: 75_000,
+          digitalSavingsMinor: 125_000,
+          updatedAt: "2026-07-27",
+        },
         investments,
       ),
     ).toEqual({
       savings: 200_000,
+      cashSavings: 75_000,
+      digitalSavings: 125_000,
       investedCapital: 150_000,
       currentInvestments: 165_000,
       gainLoss: 15_000,
       totalHoldings: 365_000,
       lastUpdated: "2026-07-29",
     });
+  });
+
+  it("conserva el ahorro USD histórico como ahorro digital", () => {
+    const summary = usdHoldingsSummary(
+      { id: "usd-holdings", savingsMinor: 90_000, updatedAt: "2026-07-27" },
+      [],
+    );
+    expect(summary.cashSavings).toBe(0);
+    expect(summary.digitalSavings).toBe(90_000);
+    expect(summary.savings).toBe(90_000);
   });
 });

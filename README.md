@@ -2,6 +2,10 @@
 
 Primera prueba técnica de una aplicación de productividad para universitarios. La aplicación prioriza un recorrido local y offline sin servicios pagos; las integraciones externas se incorporan mediante adaptadores.
 
+Producción: <https://productivity-rust.vercel.app>
+
+Después de validar un cambio destinado al usuario, publicarlo en la misma URL con `npm run deploy -- --yes`. Vercel conserva las variables de Supabase y `vercel.json` evita que el navegador retenga una versión antigua del service worker.
+
 ## Estado
 
 Checkpoint 0 verificado y Checkpoint 1 en curso. Ya existe un recorrido local con introducción, onboarding, pantalla Hoy, calendario, proyectos, tareas, hábitos, concentración, progreso, temas y persistencia IndexedDB.

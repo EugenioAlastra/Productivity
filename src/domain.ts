@@ -15,12 +15,65 @@ export interface Profile {
   setupVersion: number;
   theme: Theme;
   accent: string;
+  background?: string;
   language: "es" | "en";
   notificationsEnabled: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
   googleEmail?: string;
   currency?: string;
+  cashOpeningBalanceMinor?: number;
+  digitalOpeningBalanceMinor?: number;
+  financeOpeningBalanceAt?: string;
+  financeOpeningBalanceRevision?: number;
+  financeOpeningBalanceOrigin?:
+    | "zero-default"
+    | "legacy-preserved"
+    | "user-reset";
+  habitStreakRecord?: number;
+}
+
+export const FINANCE_OPENING_BALANCE_REVISION = 2;
+export const LEGACY_CASH_OPENING_BALANCE_MINOR = 2_468_000;
+export const LEGACY_DIGITAL_OPENING_BALANCE_MINOR = 12_985_000;
+export const ZERO_FINANCE_DEFAULT_POLICY_AT = "2026-08-25T20:30:00.000Z";
+
+export function newUserFinanceOpeningFields(createdAt: string) {
+  return {
+    cashOpeningBalanceMinor: 0,
+    digitalOpeningBalanceMinor: 0,
+    financeOpeningBalanceAt: createdAt,
+    financeOpeningBalanceRevision: FINANCE_OPENING_BALANCE_REVISION,
+    financeOpeningBalanceOrigin: "zero-default" as const,
+  } satisfies Required<
+    Pick<
+      Profile,
+      | "cashOpeningBalanceMinor"
+      | "digitalOpeningBalanceMinor"
+      | "financeOpeningBalanceAt"
+      | "financeOpeningBalanceRevision"
+      | "financeOpeningBalanceOrigin"
+    >
+  >;
+}
+
+export function shouldOfferLegacyFinanceReset(
+  profile: Profile,
+  transactionCount: number,
+  accountCreatedAt?: string,
+) {
+  if (
+    transactionCount > 0 ||
+    profile.financeOpeningBalanceOrigin ||
+    profile.cashOpeningBalanceMinor !== LEGACY_CASH_OPENING_BALANCE_MINOR ||
+    profile.digitalOpeningBalanceMinor !== LEGACY_DIGITAL_OPENING_BALANCE_MINOR
+  )
+    return false;
+
+  const policyAt = Date.parse(ZERO_FINANCE_DEFAULT_POLICY_AT);
+  return [profile.financeOpeningBalanceAt, accountCreatedAt].some(
+    (value) => value && Date.parse(value) >= policyAt,
+  );
 }
 
 export interface Quarter {
@@ -52,6 +105,7 @@ export interface Project {
   measurableResult: string;
   completionCriteria: string;
   progressOverride?: number;
+  progressBeforeCompletion?: number;
   endDate: string;
   completed: boolean;
   completedAt?: string;
@@ -202,10 +256,12 @@ export type FinancialClassification =
   | "variable"
   | "smallExpense"
   | "occasional";
+export type MoneyKind = "cash" | "digital";
 export interface FinancialTransaction {
   id: string;
   type: "income" | "expense";
   classification?: FinancialClassification;
+  moneyKind?: MoneyKind;
   amountMinor: number;
   currency: string;
   date: string;
@@ -244,12 +300,15 @@ export interface FinancialGoal {
 export interface UsdHoldings {
   id: "usd-holdings";
   savingsMinor: number;
+  cashSavingsMinor?: number;
+  digitalSavingsMinor?: number;
   updatedAt: string;
 }
 
 export interface UsdInvestment {
   id: string;
   name: string;
+  balanceAdjustment?: boolean;
   category?: string;
   investedMinor: number;
   currentMinor: number;
@@ -325,6 +384,90 @@ export function quartersForYear(year: number) {
   );
 }
 
+export function quarterIdForDate(value: string) {
+  const [year, month] = value.slice(0, 10).split("-").map(Number);
+  return `${year}-Q${Math.floor((month - 1) / 3) + 1}`;
+}
+
+export function goalsDueWithin(
+  projects: Project[],
+  today: string,
+  days: number,
+  visibleAreaIds?: Iterable<string>,
+) {
+  const allowedAreas = visibleAreaIds ? new Set(visibleAreaIds) : undefined;
+  const end = new Date(`${today}T12:00:00`);
+  end.setDate(end.getDate() + days);
+  const endDate = localDate(end);
+  const open = projects
+    .filter(
+      (project) =>
+        !project.archived &&
+        !project.completed &&
+        (!allowedAreas || allowedAreas.has(project.areaId)),
+    )
+    .sort((a, b) =>
+      a.endDate.localeCompare(b.endDate) || a.name.localeCompare(b.name),
+    );
+
+  return {
+    pending: open.filter((project) => project.endDate < today),
+    upcoming: open.filter(
+      (project) => project.endDate >= today && project.endDate <= endDate,
+    ),
+  };
+}
+
+export function goalsByDateForArea(
+  projects: Project[],
+  areaId: string,
+  startsAt: string,
+  endsAt: string,
+) {
+  return goalsByDateForAreas(projects, [areaId], startsAt, endsAt);
+}
+
+export function goalsByDateForAreas(
+  projects: Project[],
+  areaIds: Iterable<string>,
+  startsAt: string,
+  endsAt: string,
+) {
+  const grouped = new Map<string, Project[]>();
+  const allowedAreas = new Set(areaIds);
+  projects
+    .filter((project) => {
+      const date = project.endDate.slice(0, 10);
+      return (
+        allowedAreas.has(project.areaId) &&
+        !project.archived &&
+        date >= startsAt &&
+        date <= endsAt
+      );
+    })
+    .sort(
+      (a, b) =>
+        a.endDate.localeCompare(b.endDate) ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    )
+    .forEach((project) => {
+      const date = project.endDate.slice(0, 10);
+      grouped.set(date, [...(grouped.get(date) ?? []), project]);
+    });
+  return grouped;
+}
+
+export function goalCompletionSummary(
+  projects: Pick<Project, "completed" | "archived">[],
+) {
+  const visible = projects.filter((project) => !project.archived);
+  return {
+    completed: visible.filter((project) => project.completed).length,
+    total: visible.length,
+  };
+}
+
 export function classifyPendingTasks(tasks: Task[], today: string) {
   const pending = tasks.filter((task) => !task.completed);
   return {
@@ -368,14 +511,34 @@ export function sleepDurationMinutes(startsAt: string, endsAt: string) {
     ),
   );
 }
-export function financialSummary(items: FinancialTransaction[]) {
+export function financialSummary(
+  items: FinancialTransaction[],
+  openingBalances: { cash: number; digital: number } = {
+    cash: 0,
+    digital: 0,
+  },
+) {
   const income = items
     .filter((item) => item.type === "income")
     .reduce((sum, item) => sum + item.amountMinor, 0);
   const expense = items
     .filter((item) => item.type === "expense")
     .reduce((sum, item) => sum + item.amountMinor, 0);
-  return { income, expense, balance: income - expense };
+  const movementBalanceFor = (moneyKind: MoneyKind) =>
+    items
+      .filter((item) => (item.moneyKind ?? "digital") === moneyKind)
+      .reduce(
+        (balance, item) =>
+          balance + (item.type === "income" ? item.amountMinor : -item.amountMinor),
+        0,
+      );
+  return {
+    income,
+    expense,
+    balance: income - expense,
+    cashBalance: openingBalances.cash + movementBalanceFor("cash"),
+    digitalBalance: openingBalances.digital + movementBalanceFor("digital"),
+  };
 }
 export function budgetUsage(budget: Budget, items: FinancialTransaction[]) {
   const used = items
@@ -477,9 +640,11 @@ export function objectiveProgress(
   cutoff?: Date,
 ) {
   void tasks;
-  if (!project.completed || !project.completedAt)
-    return project.completed && !cutoff ? 100 : 0;
-  return !cutoff || new Date(project.completedAt) <= cutoff ? 100 : 0;
+  if (project.completed) {
+    if (!project.completedAt) return cutoff ? 0 : 100;
+    return !cutoff || new Date(project.completedAt) <= cutoff ? 100 : 0;
+  }
+  return Math.min(100, Math.max(0, project.progressOverride ?? 0));
 }
 
 export function areaProgress(
@@ -491,10 +656,65 @@ export function areaProgress(
   void tasks;
   const related = projects.filter((project) => project.areaId === areaId);
   if (!related.length) return 0;
-  const completed = related.filter(
-    (project) => objectiveProgress(project, [], cutoff) === 100,
-  ).length;
-  return (completed / related.length) * 100;
+  return (
+    related.reduce(
+      (total, project) => total + objectiveProgress(project, [], cutoff),
+      0,
+    ) / related.length
+  );
+}
+
+/**
+ * Keeps an area's score continuous across calendar quarters.
+ *
+ * Every quarter starts from the score inherited from the previous one. Goals
+ * that have not reached their deadline preserve that inherited score; once a
+ * deadline has passed, every uncompleted goal subtracts 100 divided by the
+ * number of goals in its quarter. Completing an overdue goal therefore restores
+ * both its original quarter and every score carried forward from it.
+ */
+export function carriedAreaProgress(
+  areaId: string,
+  projects: Project[],
+  quarter: Pick<Quarter, "id" | "endsAt">,
+  cutoff = new Date(),
+) {
+  const related = projects.filter(
+    (project) =>
+      project.areaId === areaId &&
+      !project.archived &&
+      project.endDate <= quarter.endsAt,
+  );
+  if (!related.length) return 0;
+
+  const goalsByQuarter = new Map<string, Project[]>();
+  for (const project of related) {
+    const quarterId = quarterIdForDate(project.endDate);
+    const goals = goalsByQuarter.get(quarterId) ?? [];
+    goals.push(project);
+    goalsByQuarter.set(quarterId, goals);
+  }
+
+  const cutoffDate = localDate(cutoff);
+  let score = 100;
+  for (const [, goals] of [...goalsByQuarter.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const penalty =
+      goals.reduce(
+        (total, goal) =>
+          total +
+          (goal.endDate >= cutoffDate
+            ? 0
+            : goal.completed && objectiveProgress(goal, [], cutoff) === 100
+              ? 0
+              : 100),
+        0,
+      ) / goals.length;
+    score -= penalty;
+  }
+
+  return Math.min(100, Math.max(0, score));
 }
 
 export function expectedQuarterProgress(
@@ -561,10 +781,31 @@ export function areaStatus(
   areaId: string,
   projects: Project[],
   tasks: Task[],
-  expected: number,
+  _expected?: number,
+  cutoff = new Date(),
 ): AreaStatus {
-  const actual = areaProgress(areaId, projects, tasks);
-  return progressStatus(actual, expected);
+  void tasks;
+  const related = projects.filter(
+    (project) => project.areaId === areaId && !project.archived,
+  );
+  if (
+    related.length > 0 &&
+    related.every(
+      (project) =>
+        project.completed && objectiveProgress(project, [], cutoff) === 100,
+    )
+  )
+    return "completed";
+  const cutoffDate = localDate(cutoff);
+  if (
+    related.some(
+      (project) =>
+        (!project.completed || objectiveProgress(project, [], cutoff) < 100) &&
+        project.endDate < cutoffDate,
+    )
+  )
+    return "at-risk";
+  return "on-track";
 }
 
 export function progressStatus(actual: number, expected: number): AreaStatus {
@@ -578,7 +819,18 @@ export function isHabitScheduled(habit: Habit, date: Date) {
   if (habit.frequency === "daily") return true;
   if (habit.frequency === "weekdays")
     return (habit.daysOfWeek ?? [1, 2, 3, 4, 5]).includes(date.getDay());
+  if (habit.daysOfWeek?.length)
+    return habit.daysOfWeek.includes(date.getDay());
   return true;
+}
+
+export function activeHabitsForAreas(habits: Habit[], areas: Area[]) {
+  const activeAreaIds = new Set(
+    areas.filter((area) => !area.archived).map((area) => area.id),
+  );
+  return habits.filter(
+    (habit) => !habit.archived && activeAreaIds.has(habit.areaId),
+  );
 }
 
 export function activeProjects(projects: Project[]) {

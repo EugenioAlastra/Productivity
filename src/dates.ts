@@ -11,6 +11,13 @@ export function formatDisplayDate(value: string | Date): string {
   return Number.isNaN(parsed.getTime()) ? "" : formatDisplayDate(parsed);
 }
 
+export function formatDisplayTime(value: string | Date): string {
+  const parsed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? ""
+    : `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 export function parseDisplayDate(value: string): string | undefined {
   const match = value.trim().match(DISPLAY_DATE);
   if (!match) return undefined;

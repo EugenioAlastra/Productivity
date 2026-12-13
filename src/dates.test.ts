@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDisplayDate, parseDisplayDate } from "./dates";
+import { formatDisplayDate, formatDisplayTime, parseDisplayDate } from "./dates";
 
 describe("formato universal de fecha", () => {
   it("muestra siempre DD/MM/AAAA", () => {
@@ -15,5 +15,9 @@ describe("formato universal de fecha", () => {
   it("valida y normaliza la entrada visible", () => {
     expect(parseDisplayDate("29/07/2026")).toBe("2026-07-29");
     expect(parseDisplayDate("31/02/2026")).toBeUndefined();
+  });
+
+  it("muestra la hora local con hora y minuto", () => {
+    expect(formatDisplayTime(new Date(2026, 7, 5, 9, 4, 37))).toBe("09:04");
   });
 });

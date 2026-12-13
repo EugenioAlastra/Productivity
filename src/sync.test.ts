@@ -6,10 +6,17 @@ import {
   resolveLastWriteWins,
   tombstone,
 } from "./sync";
+import { localDatabaseName } from "./db";
 
 describe("sincronización local-first", () => {
   const older = new Date("2026-07-29T10:00:00Z");
   const newer = new Date("2026-07-29T11:00:00Z");
+
+  it("isolates local storage for each authenticated account", () => {
+    expect(localDatabaseName("account-a")).toBe("productivity-local-account-a");
+    expect(localDatabaseName("account-b")).toBe("productivity-local-account-b");
+    expect(localDatabaseName()).toBe("productivity-signed-out");
+  });
 
   it("usa IDs globales y conserva dos movimientos del mismo importe", () => {
     const first = pendingRecord("financialTransaction", "owner", { id: "a", amount: 10 }, older);

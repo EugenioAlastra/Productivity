@@ -13,3 +13,6 @@ test-results/
 vite.config.js
 vite.config.d.ts
 .DS_Store
+
+.vercel
+.env*

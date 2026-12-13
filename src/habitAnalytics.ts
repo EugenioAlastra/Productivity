@@ -5,6 +5,17 @@ export interface HabitHistoryPoint {
   completed: number;
   scheduled: number;
   percentage: number;
+  future?: boolean;
+}
+
+export function scheduledHabitsForDate(habits: Habit[], date: Date) {
+  const dateKey = localDate(date);
+  return habits.filter(
+    (habit) =>
+      !habit.archived &&
+      habit.createdAt.slice(0, 10) <= dateKey &&
+      isHabitScheduled(habit, date),
+  );
 }
 
 export function habitCompletionHistory(
@@ -12,6 +23,7 @@ export function habitCompletionHistory(
   logs: HabitLog[],
   startsAt: string,
   endsAt: string,
+  asOf = endsAt,
 ): HabitHistoryPoint[] {
   const points: HabitHistoryPoint[] = [];
   const end = new Date(`${endsAt}T12:00:00`);
@@ -21,12 +33,17 @@ export function habitCompletionHistory(
     cursor.setDate(cursor.getDate() + 1)
   ) {
     const date = localDate(cursor);
-    const scheduledHabits = habits.filter(
-      (habit) =>
-        !habit.archived &&
-        habit.createdAt.slice(0, 10) <= date &&
-        isHabitScheduled(habit, cursor),
-    );
+    if (date > asOf) {
+      points.push({
+        date,
+        completed: 0,
+        scheduled: 0,
+        percentage: 0,
+        future: true,
+      });
+      continue;
+    }
+    const scheduledHabits = scheduledHabitsForDate(habits, cursor);
     const completed = scheduledHabits.filter((habit) =>
       logs.some(
         (log) =>
@@ -43,4 +60,81 @@ export function habitCompletionHistory(
     });
   }
   return points;
+}
+
+export function habitStreak(
+  habits: Habit[],
+  logs: HabitLog[],
+  asOf: string,
+): number {
+  let streak = 0;
+  const completedByDate = new Set(
+    logs
+      .filter((log) => log.completed)
+      .map((log) => `${log.date}:${log.habitId}`),
+  );
+
+  for (
+    let cursor = new Date(`${asOf}T12:00:00`);
+    ;
+    cursor.setDate(cursor.getDate() - 1)
+  ) {
+    const date = localDate(cursor);
+    const scheduled = scheduledHabitsForDate(habits, cursor);
+    const completed =
+      scheduled.length > 0 &&
+      scheduled.every((habit) => completedByDate.has(`${date}:${habit.id}`));
+
+    // El día en curso todavía no venció: si está incompleto, conserva la
+    // racha cerrada hasta ayer. Una vez completo, sí suma inmediatamente.
+    if (date === asOf && !completed) continue;
+
+    if (!completed) {
+      return streak;
+    }
+    streak += 1;
+  }
+}
+
+export function habitBestStreak(
+  habits: Habit[],
+  logs: HabitLog[],
+  asOf: string,
+): number {
+  if (!habits.length) return 0;
+
+  const startsAt = habits.reduce((earliest, habit) => {
+    const createdAt = habit.createdAt.slice(0, 10);
+    return createdAt < earliest ? createdAt : earliest;
+  }, habits[0].createdAt.slice(0, 10));
+  const completedByDate = new Set(
+    logs
+      .filter((log) => log.completed)
+      .map((log) => `${log.date}:${log.habitId}`),
+  );
+  const end = new Date(`${asOf}T12:00:00`);
+  let best = 0;
+  let current = 0;
+
+  for (
+    let cursor = new Date(`${startsAt}T12:00:00`);
+    cursor <= end;
+    cursor.setDate(cursor.getDate() + 1)
+  ) {
+    const date = localDate(cursor);
+    const scheduled = scheduledHabitsForDate(habits, cursor);
+    const completed =
+      scheduled.length > 0 &&
+      scheduled.every((habit) => completedByDate.has(`${date}:${habit.id}`));
+
+    if (!completed) {
+      current = 0;
+      continue;
+    }
+
+    current += 1;
+    best = Math.max(best, current);
+  }
+
+  return best;
 }

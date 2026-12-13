@@ -59,7 +59,7 @@ export function withoutSyncHooks<T>(operation: () => Promise<T>) {
   });
 }
 
-class ProductivityDatabase extends Dexie {
+export class ProductivityDatabase extends Dexie {
   profiles!: EntityTable<Profile, "id">;
   quarters!: EntityTable<Quarter, "id">;
   areas!: EntityTable<Area, "id">;
@@ -87,8 +87,8 @@ class ProductivityDatabase extends Dexie {
   usdHoldings!: EntityTable<UsdHoldings, "id">;
   usdInvestments!: EntityTable<UsdInvestment, "id">;
 
-  constructor() {
-    super("productivity-local");
+  constructor(databaseName = "productivity-local") {
+    super(databaseName);
     this.version(1).stores({
       profiles: "id",
       quarters: "id, startsAt, endsAt",
@@ -318,5 +318,22 @@ function quarterForDate(value: string) {
   return `${date.getFullYear()}-Q${Math.floor(date.getMonth() / 3) + 1}`;
 }
 
-export const db = new ProductivityDatabase();
+export let db = new ProductivityDatabase();
+
+export function localDatabaseName(scope?: string) {
+  return scope
+    ? `productivity-local-${encodeURIComponent(scope)}`
+    : "productivity-signed-out";
+}
+
+export async function switchLocalDatabase(scope?: string) {
+  const databaseName = localDatabaseName(scope);
+  if (db.name === databaseName) return databaseName;
+  const previous = db;
+  const next = new ProductivityDatabase(databaseName);
+  await next.open();
+  db = next;
+  previous.close();
+  return databaseName;
+}
 export const createId = createLocalId;

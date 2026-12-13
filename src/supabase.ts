@@ -1,5 +1,5 @@
 import { createClient, type Session } from "@supabase/supabase-js";
-import { db, SYNC_ENTITY_TABLES, withoutSyncHooks } from "./db";
+import { db, switchLocalDatabase, SYNC_ENTITY_TABLES, withoutSyncHooks } from "./db";
 import {
   migrationKey,
   remoteRecordId,
@@ -22,6 +22,7 @@ export interface SyncViewState {
   session: Session | null;
   initialized: boolean;
   hydrated: boolean;
+  storageScope: string;
 }
 
 let state: SyncViewState = {
@@ -30,6 +31,7 @@ let state: SyncViewState = {
   session: null,
   initialized: false,
   hydrated: false,
+  storageScope: "signed-out",
 };
 let running: Promise<void> | undefined;
 let periodic: ReturnType<typeof setInterval> | undefined;
@@ -53,9 +55,17 @@ export async function initializeSync() {
     return;
   }
   const { data } = await supabase.auth.getSession();
-  publish({ session: data.session, initialized: true });
-  supabase.auth.onAuthStateChange((_event, session) => {
-    publish({ session, hydrated: session ? false : state.hydrated });
+  const initialScope = await switchLocalDatabase(data.session?.user.id);
+  publish({ session: data.session, initialized: true, storageScope: initialScope });
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    if (running) await running.catch(() => undefined);
+    const storageScope = await switchLocalDatabase(session?.user.id);
+    publish({
+      session,
+      hydrated: session ? false : true,
+      storageScope,
+      pending: 0,
+    });
     if (session) {
       subscribeRealtime();
       void synchronize();
@@ -103,8 +113,9 @@ async function synchronizeNow() {
   if (!supabase || !state.session) return;
   publish({ status: "syncing", message: undefined });
   try {
-    await migrateLocalOnce(state.session.user.id);
+    const joiningExistingRemote = await migrateLocalOnce(state.session.user.id);
     await pullRemote(state.session.user.id);
+    if (joiningExistingRemote) await removeUntrackedLocalRecords();
     await pushPending(state.session.user.id);
     await pullRemote(state.session.user.id);
     const pending = await db.syncRecords.where("syncStatus").equals("pending").count();
@@ -128,7 +139,7 @@ async function migrateLocalOnce(ownerId: string) {
     .eq("migration_key", key)
     .maybeSingle();
   if (error) throw error;
-  if (data) return;
+  if (data) return true;
   const timestamp = new Date().toISOString();
   for (const entityType of SYNC_ENTITY_TABLES) {
     const records = await db.table(entityType).toArray();
@@ -152,10 +163,28 @@ async function migrateLocalOnce(ownerId: string) {
     .from("productivity_migrations")
     .insert({ owner_id: ownerId, migration_key: key });
   if (migrationError && migrationError.code !== "23505") throw migrationError;
+  return false;
+}
+
+async function removeUntrackedLocalRecords() {
+  await withoutSyncHooks(async () => {
+    for (const entityType of SYNC_ENTITY_TABLES) {
+      const table = db.table(entityType);
+      const records = await table.toArray();
+      for (const record of records) {
+        const key = `${entityType}:${String(record.id)}`;
+        if (!(await db.syncRecords.get(key))) await table.delete(record.id);
+      }
+    }
+  });
 }
 
 async function pushPending(ownerId: string) {
-  const pending = await db.syncRecords.where("syncStatus").equals("pending").toArray();
+  const pending = await db.syncRecords
+    .where("syncStatus")
+    .equals("pending")
+    .filter((record) => !record.ownerId || record.ownerId === ownerId)
+    .toArray();
   if (!pending.length) return;
   const rows = pending.map((record) => ({
     owner_id: ownerId,
