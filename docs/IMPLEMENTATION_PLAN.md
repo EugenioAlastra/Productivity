@@ -1,5 +1,10 @@
 # Plan de implementación
 
+Pruebas 13/12/2026: 114 unitarias. Se agregan pruebas de componentes con
+Testing Library (Modal, ConfirmHost), del adaptador de Supabase extraído a
+`src/supabaseRemote.ts` (paginación, cursor, compatibilidad) y del motor de
+sincronización; Playwright queda fijado a la versión del navegador.
+
 Accesibilidad 13/12/2026: diálogos con Escape, contención y retorno de foco;
 confirmaciones propias (`alertdialog`) en lugar de `window.confirm`; gráficos
 con valores en su nombre accesible (ADR-041).
