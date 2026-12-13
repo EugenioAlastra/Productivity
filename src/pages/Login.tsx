@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { browserLocale, tx } from "../i18n/copy";
 import { signIn } from "../supabase";
 
 export function PrivateLogin() {
@@ -6,6 +7,7 @@ export function PrivateLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const locale = browserLocale();
   return (
     <main className="setup-shell compact-setup">
       <section className="setup-card">
@@ -13,11 +15,8 @@ export function PrivateLogin() {
           <img className="brand-small" src="/assets/productivity-symbol-ui-v2.png" alt="" />
           <strong>Productivity</strong>
         </div>
-        <h1>Acceso privado</h1>
-        <p>
-          Iniciá sesión con el único usuario autorizado. La sesión permanecerá
-          activa en este dispositivo.
-        </p>
+        <h1>{tx(locale, "privateAccess")}</h1>
+        <p>{tx(locale, "privateAccessHint")}</p>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -29,7 +28,7 @@ export function PrivateLogin() {
               setError(
                 reason instanceof Error
                   ? reason.message
-                  : "No se pudo iniciar sesión.",
+                  : tx(locale, "signInFailed"),
               );
             } finally {
               setBusy(false);
@@ -37,7 +36,7 @@ export function PrivateLogin() {
           }}
         >
           <label>
-            Correo
+            {tx(locale, "email")}
             <input
               type="email"
               autoComplete="username"
@@ -47,7 +46,7 @@ export function PrivateLogin() {
             />
           </label>
           <label>
-            Contraseña
+            {tx(locale, "password")}
             <input
               type="password"
               autoComplete="current-password"
@@ -58,7 +57,7 @@ export function PrivateLogin() {
           </label>
           {error && <p className="setup-error" role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
-            {busy ? "Ingresando…" : "Ingresar"}
+            {busy ? tx(locale, "signingIn") : tx(locale, "signIn")}
           </button>
         </form>
       </section>

@@ -61,9 +61,7 @@ export function Onboarding({ profile }: { profile: Profile }) {
           message: error instanceof Error ? error.message : String(error),
         });
       setSaveError(
-        locale === "es"
-          ? "No pudimos guardar la configuración. Intentá nuevamente."
-          : "We couldn't save your setup. Please try again.",
+        tx(locale, "onboardingSaveError"),
       );
       setSaving(false);
       savingRef.current = false;
@@ -81,15 +79,13 @@ export function Onboarding({ profile }: { profile: Profile }) {
       </div>
       <section className="setup-card">
         <h1>
-          {locale === "es" ? "Prepará tu trimestre" : "Set up your quarter"}
+          {tx(locale, "setupQuarterTitle")}
         </h1>
         <p>
-          {locale === "es"
-            ? "Empezá con tu nombre y una primera área. Podrás completar el resto después."
-            : "Start with your name and one area. You can complete the rest later."}
+          {tx(locale, "setupQuarterHint")}
         </p>
         <label>
-          {locale === "es" ? "Nombre o apodo" : "Name or nickname"}
+          {tx(locale, "nameOrNickname")}
           <input
             autoFocus
             value={nickname}
@@ -97,9 +93,9 @@ export function Onboarding({ profile }: { profile: Profile }) {
           />
         </label>
         <label>
-          {locale === "es" ? "Primera área" : "First area"}
+          {tx(locale, "firstArea")}
           <input
-            placeholder={locale === "es" ? "Ej.: Estudios" : "E.g. Studies"}
+            placeholder={tx(locale, "firstAreaPlaceholder")}
             value={areaName}
             onChange={(event) => setAreaName(event.target.value)}
           />
@@ -119,12 +115,8 @@ export function Onboarding({ profile }: { profile: Profile }) {
           onClick={() => void finish()}
         >
           {saving
-            ? locale === "es"
-              ? "Guardando…"
-              : "Saving…"
-            : locale === "es"
-              ? "Entrar a Productivity"
-              : "Enter Productivity"}
+            ? tx(locale, "savingSetup")
+            : tx(locale, "enterProductivity")}
         </button>
         {saveError && (
           <p className="setup-error" role="alert">

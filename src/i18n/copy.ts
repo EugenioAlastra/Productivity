@@ -1,4 +1,4 @@
-import { type Locale } from "../app/shared";
+import type { Locale } from "../app/shared";
 
 export const copy = {
   es: {
@@ -218,6 +218,30 @@ export const copy = {
     light: "Claro",
     dark: "Oscuro",
     system: "Sistema",
+    syncingData: "Sincronizando…",
+    privateAccess: "Acceso privado",
+    privateAccessHint: "Iniciá sesión con el único usuario autorizado. La sesión permanecerá activa en este dispositivo.",
+    email: "Correo",
+    password: "Contraseña",
+    signIn: "Ingresar",
+    signingIn: "Ingresando…",
+    signInFailed: "No se pudo iniciar sesión.",
+    signOut: "Cerrar sesión",
+    syncFailed: "No se pudo sincronizar.",
+    shareText: "Organizá tus objetivos, hábitos y finanzas con Productivity.",
+    goalReminderTitle: "Recordatorio de objetivo",
+    goalDueToday: "El objetivo “{name}” vence hoy.",
+    goalDaysLeft: "Faltan {days} días para “{name}”.",
+    onboardingSaveError: "No pudimos guardar la configuración. Intentá nuevamente.",
+    setupQuarterTitle: "Prepará tu trimestre",
+    setupQuarterHint: "Empezá con tu nombre y una primera área. Podrás completar el resto después.",
+    nameOrNickname: "Nombre o apodo",
+    firstArea: "Primera área",
+    firstAreaPlaceholder: "Ej.: Estudios",
+    savingSetup: "Guardando…",
+    enterProductivity: "Entrar a Productivity",
+    quarterShort: "T{n}",
+    reopenGoalConfirm: "¿Reabrir este objetivo?",
   },
   en: {
     today: "Today",
@@ -435,7 +459,55 @@ export const copy = {
     light: "Light",
     dark: "Dark",
     system: "System",
+    syncingData: "Syncing…",
+    privateAccess: "Private access",
+    privateAccessHint: "Sign in with the single authorized user. You will stay signed in on this device.",
+    email: "Email",
+    password: "Password",
+    signIn: "Sign in",
+    signingIn: "Signing in…",
+    signInFailed: "Could not sign in.",
+    signOut: "Sign out",
+    syncFailed: "Sync failed.",
+    shareText: "Organize your goals, habits and finances with Productivity.",
+    goalReminderTitle: "Goal reminder",
+    goalDueToday: "The goal “{name}” is due today.",
+    goalDaysLeft: "{days} days left for “{name}”.",
+    onboardingSaveError: "We couldn't save your setup. Please try again.",
+    setupQuarterTitle: "Set up your quarter",
+    setupQuarterHint: "Start with your name and one area. You can complete the rest later.",
+    nameOrNickname: "Name or nickname",
+    firstArea: "First area",
+    firstAreaPlaceholder: "E.g. Studies",
+    savingSetup: "Saving…",
+    enterProductivity: "Enter Productivity",
+    quarterShort: "Q{n}",
+    reopenGoalConfirm: "Reopen this goal?",
   },
 } as const;
 export type CopyKey = keyof typeof copy.es;
 export const tx = (locale: Locale, key: CopyKey) => copy[locale][key];
+
+/** Translation with `{placeholder}` interpolation. */
+export function txf(
+  locale: Locale,
+  key: CopyKey,
+  values: Record<string, string | number>,
+) {
+  return tx(locale, key).replace(/\{(\w+)\}/g, (match, name: string) =>
+    name in values ? String(values[name]) : match,
+  );
+}
+
+/** Locale used before a profile exists (login, first run). */
+export function browserLocale(): Locale {
+  return typeof navigator !== "undefined" &&
+    navigator.language?.toLowerCase().startsWith("en")
+    ? "en"
+    : "es";
+}
+
+/** BCP 47 tag for `Intl` formatters. */
+export function intlLocale(locale: Locale) {
+  return locale === "es" ? "es-AR" : "en-US";
+}

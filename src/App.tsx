@@ -1,3 +1,4 @@
+import { browserLocale, tx } from "./i18n/copy";
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
@@ -39,7 +40,7 @@ export function App() {
     return <main className="loading">Productivity…</main>;
   if (syncRequired && !syncState.session) return <PrivateLogin />;
   if (syncRequired && !profile && !syncState.hydrated)
-    return <main className="loading">Sincronizando…</main>;
+    return <main className="loading">{tx(browserLocale(), "syncingData")}</main>;
   if (!profile) return <main className="loading">Productivity…</main>;
   if (!profile.onboardingDone || profile.setupVersion < SETUP_VERSION)
     return <Onboarding profile={profile} />;

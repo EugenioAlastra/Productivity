@@ -1,3 +1,4 @@
+import { tx } from "../i18n/copy";
 import { useEffect, useState } from "react";
 import { db } from "../db";
 import {
@@ -220,9 +221,7 @@ export async function shareProductivity(locale: Locale) {
   const data = {
     title: "Productivity",
     text:
-      locale === "es"
-        ? "Organizá tus objetivos, hábitos y finanzas con Productivity."
-        : "Organize your goals, habits and finances with Productivity.",
+      tx(locale, "shareText"),
     url: location.origin,
   };
   if (navigator.share) await navigator.share(data);

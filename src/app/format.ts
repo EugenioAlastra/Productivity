@@ -1,3 +1,4 @@
+import { intlLocale } from "../i18n/copy";
 import { type AreaStatus, type FinancialClassification } from "../domain";
 import { formatDisplayDate } from "../dates";
 import { type SyncViewState } from "../supabase";
@@ -22,7 +23,7 @@ export function quarterCalendarMonths(startsAt: string) {
 }
 export function calendarWeekdays(locale: Locale) {
   const formatter = new Intl.DateTimeFormat(
-    locale === "es" ? "es-AR" : "en-US",
+    intlLocale(locale),
     { weekday: "short" },
   );
   return Array.from({ length: 7 }, (_, index) =>
@@ -30,13 +31,13 @@ export function calendarWeekdays(locale: Locale) {
   );
 }
 export function formatCalendarMonth(value: Date, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     month: "long",
     year: "numeric",
   }).format(value);
 }
 export function formatCalendarDate(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -109,7 +110,7 @@ export function formatLongDate(value: Date, locale: Locale) {
   return formatDisplayDate(value);
 }
 export function number(value: number, locale: Locale) {
-  return new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+  return new Intl.NumberFormat(intlLocale(locale), {
     maximumFractionDigits: 2,
   }).format(value);
 }
@@ -118,14 +119,14 @@ export function percent(value: number, locale: Locale) {
 }
 export function moneyFormatter(locale: Locale, currency: string) {
   return (minor: number) =>
-    new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+    new Intl.NumberFormat(intlLocale(locale), {
       style: "currency",
       currency,
     }).format(minor / 100);
 }
 export function codedMoneyFormatter(locale: Locale, currency: string) {
   return (minor: number) =>
-    new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+    new Intl.NumberFormat(intlLocale(locale), {
       style: "currency",
       currency,
       currencyDisplay: "code",
@@ -133,13 +134,13 @@ export function codedMoneyFormatter(locale: Locale, currency: string) {
 }
 export function usdFormatter(locale: Locale) {
   return (minor: number) =>
-    `USD ${new Intl.NumberFormat(locale === "es" ? "es-AR" : "en-US", {
+    `USD ${new Intl.NumberFormat(intlLocale(locale), {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(minor / 100)}`;
 }
 export function monthName(month: number, locale: Locale) {
-  const value = new Intl.DateTimeFormat(locale === "es" ? "es-AR" : "en-US", {
+  const value = new Intl.DateTimeFormat(intlLocale(locale), {
     month: "short",
   }).format(new Date(2026, month - 1, 1));
   return value.replace(".", "").replace(/^./, (letter) => letter.toUpperCase());

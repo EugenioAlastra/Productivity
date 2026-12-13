@@ -219,8 +219,8 @@ export function Workspace({
           </button>
         )}
         {syncState.status === "error" && syncState.message && (
-          <small className="sync-error" role="alert">
-            {syncState.message}
+          <small className="sync-error" role="alert" title={syncState.message}>
+            {tx(locale, "syncFailed")} {syncState.message}
           </small>
         )}
         <nav>
@@ -316,7 +316,7 @@ export function Workspace({
           <>
             <SettingsPage profile={profile} />
             <button className="ghost" onClick={() => void signOut()}>
-              {locale === "es" ? "Cerrar sesión" : "Sign out"}
+              {tx(locale, "signOut")}
             </button>
           </>
         )}

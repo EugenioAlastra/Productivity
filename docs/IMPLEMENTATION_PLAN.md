@@ -1,5 +1,10 @@
 # Plan de implementación
 
+i18n 13/12/2026: login, carga, cierre de sesión, onboarding, notificaciones
+locales, compartir, error de sincronización y etiquetas trimestrales pasan a
+claves ES/EN (`tx`/`txf`). El login usa el idioma del navegador. Una prueba
+verifica paridad de claves y de marcadores entre idiomas.
+
 Rendimiento 13/12/2026: precache del service worker reducido de 5,1 MB a
 875 kB. Se retiraron 10 iconos obsoletos, los originales de marca se movieron a
 `docs/brand/` y los iconos de instalación de 512 px dejaron de precachearse

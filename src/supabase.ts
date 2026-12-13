@@ -100,7 +100,7 @@ export async function initializeSync() {
 }
 
 export async function signIn(email: string, password: string) {
-  if (!supabase) throw new Error("Supabase no está configurado");
+  if (!supabase) throw new Error("Supabase is not configured");
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
 }

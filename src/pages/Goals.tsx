@@ -41,7 +41,7 @@ import {
   useCurrentLocalDate,
 } from "../app/shared";
 import { Empty, Modal, ProgressBar } from "../components/ui";
-import { tx } from "../i18n/copy";
+import { tx, txf } from "../i18n/copy";
 
 export function GoalsPage({
   locale,
@@ -610,7 +610,7 @@ export function QuarterSelector({
             onClick={() => onChange(year, index + 1)}
           >
             <strong>
-              {locale === "es" ? `T${index + 1}` : `Q${index + 1}`}
+              {txf(locale, "quarterShort", { n: index + 1 })}
             </strong>
             <small>
               {formatShortDate(item.startsAt, locale)}–
@@ -669,7 +669,7 @@ export function AreaRoadmap({
     if (
       goal.completed &&
       !window.confirm(
-        locale === "es" ? "¿Reabrir este objetivo?" : "Reopen this goal?",
+        tx(locale, "reopenGoalConfirm"),
       )
     )
       return;
