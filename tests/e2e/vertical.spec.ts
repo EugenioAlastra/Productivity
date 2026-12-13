@@ -560,7 +560,10 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
   const habits = page.locator(".today-habits");
   const finance = page.locator(".finance-summary");
   const overall = page.locator(".overall-summary");
-  await expect(overall.locator("svg")).toBeVisible();
+  // Wait for the wheel with the onboarded area, not the empty placeholder.
+  await expect(
+    overall.getByRole("img", { name: /Estudios|Studies/ }),
+  ).toBeVisible();
   const [habitsBox, financeBox, overallBox, wheelBox] = await Promise.all([
     habits.boundingBox(),
     finance.boundingBox(),
@@ -1583,6 +1586,7 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   const expectCentered = async (stripSelector: string) => {
     const strip = page.locator(stripSelector);
     const selected = strip.locator('[aria-current="date"]');
+    await expect(selected).toBeVisible();
     const [stripBox, selectedBox] = await Promise.all([
       strip.boundingBox(),
       selected.boundingBox(),

@@ -3,6 +3,21 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        // Stable vendor chunks: app updates no longer invalidate the cached
+        // libraries, and no single chunk exceeds Vite's size warning.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('@supabase')) return 'vendor-supabase';
+          if (id.includes('dexie')) return 'vendor-dexie';
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+          return 'vendor';
+        }
+      }
+    }
+  },
   plugins: [
     react(),
     VitePWA({

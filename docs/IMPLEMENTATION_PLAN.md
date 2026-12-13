@@ -1,5 +1,9 @@
 # Plan de implementación
 
+Refactor 13/12/2026: `src/App.tsx` (5.450 líneas) dividido en `app/`, `pages/`,
+`components/` e `i18n/` sin cambios de comportamiento; páginas con carga
+diferida y chunks de proveedor. Código propio inicial ~86 kB (ADR-040).
+
 Mantenimiento 13/12/2026: dependencias actualizadas. `npm audit --omit=dev`
 sin vulnerabilidades; React Router retirado por no usarse; `@vercel/node`
 sustituido por tipos locales; Vitest 5, vite-plugin-pwa 2 y Playwright fijado
