@@ -42,6 +42,7 @@ import {
 } from "../app/shared";
 import { Empty, Modal, ProgressBar } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
+import { confirmAction } from "../components/confirmAction";
 
 export function GoalsPage({
   locale,
@@ -668,9 +669,10 @@ export function AreaRoadmap({
   const toggle = async (goal: Project) => {
     if (
       goal.completed &&
-      !window.confirm(
-        tx(locale, "reopenGoalConfirm"),
-      )
+      !(await confirmAction({
+        message: tx(locale, "reopenGoalConfirm"),
+        confirmLabel: tx(locale, "reopen"),
+      }))
     )
       return;
     await db.projects.update(goal.id, {

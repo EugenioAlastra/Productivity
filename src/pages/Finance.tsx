@@ -33,6 +33,7 @@ import {
   MonthSelector,
 } from "../components/ui";
 import { tx } from "../i18n/copy";
+import { confirmAction } from "../components/confirmAction";
 
 export function FinancePage({
   locale,
@@ -217,10 +218,16 @@ export function FinancePage({
                     </button>
                     <button
                       className="danger-button"
-                      onClick={() =>
-                        window.confirm(`${tx(locale, "remove")}?`) &&
-                        void db.financialTransactions.delete(item.id)
-                      }
+                      onClick={async () => {
+                        if (
+                          await confirmAction({
+                            message: tx(locale, "confirmRemove"),
+                            confirmLabel: tx(locale, "remove"),
+                            danger: true,
+                          })
+                        )
+                          await db.financialTransactions.delete(item.id);
+                      }}
                     >
                       {tx(locale, "remove")}
                     </button>
@@ -393,10 +400,16 @@ export function UsdHoldingsSection({
             </button>
             <button
               className="danger-button"
-              onClick={() =>
-                window.confirm(`${tx(locale, "remove")}?`) &&
-                void db.usdInvestments.delete(investment.id)
-              }
+              onClick={async () => {
+                if (
+                  await confirmAction({
+                    message: tx(locale, "confirmRemove"),
+                    confirmLabel: tx(locale, "remove"),
+                    danger: true,
+                  })
+                )
+                  await db.usdInvestments.delete(investment.id);
+              }}
             >
               {tx(locale, "remove")}
             </button>

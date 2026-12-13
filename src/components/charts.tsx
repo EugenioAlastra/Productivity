@@ -75,7 +75,11 @@ export function HabitHistoryChart({
           viewBox={`0 0 ${width} 210`}
           style={{ width }}
           role="img"
-          aria-label={tx(locale, "habitCompliance")}
+          aria-label={
+            points[todayIndex]
+              ? `${tx(locale, "habitCompliance")}. ${tx(locale, "today")}: ${percent(points[todayIndex].percentage, locale)}`
+              : tx(locale, "habitCompliance")
+          }
         >
           {[0, 50, 100].map((value) => (
             <g key={value}>
@@ -396,7 +400,11 @@ export function LifeWheel({
       >
         {metrics.map((metric) => (
           <div className="radial-item" key={metric.area.id}>
-            <svg viewBox="0 0 120 120" role="img">
+            <svg
+              viewBox="0 0 120 120"
+              role="img"
+              aria-label={`${localizedAreaName(metric.area.name, locale)}: ${percent(metric.actual, locale)}`}
+            >
               <title>{localizedAreaName(metric.area.name, locale)}</title>
               <circle className="radial-track" cx="60" cy="60" r="48" />
               <circle
@@ -467,7 +475,12 @@ export function Radar({
         viewBox={`${-horizontalPadding} 0 ${size + horizontalPadding * 2} ${size}`}
         preserveAspectRatio="xMidYMid meet"
         role="img"
-        aria-label={tx(locale, "progressByArea")}
+        aria-label={`${tx(locale, "progressByArea")}: ${metrics
+          .map(
+            (metric) =>
+              `${localizedAreaName(metric.area.name, locale)} ${percent(metric.actual, locale)}`,
+          )
+          .join(", ")}`}
       >
         {[2, 4, 6, 8, 10].map((level) => (
           <circle

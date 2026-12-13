@@ -2,6 +2,7 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-093 | Revisión 13/12/2026 | Diálogos operables con teclado y lector de pantalla, confirmaciones dentro de la app y gráficos con valores accesibles | Accesibilidad y UX | R17 | Alta | IMPLEMENTADO LOCALMENTE | `Modal`, `ConfirmHost`, `confirmAction`; E2E de Escape/foco/cancelación móvil y escritorio | Deshacer eliminaciones fuera de alcance; ADR-041 |
 | R-092 | Revisión 13/12/2026 | Todos los textos visibles en español e inglés mediante claves de traducción | i18n | R17 | Alta | IMPLEMENTADO LOCALMENTE | `src/i18n/copy.ts` (`tx`, `txf`, `browserLocale`, `intlLocale`); `copy.test.ts` paridad de claves y marcadores | Excepción deliberada: formato visible `DD/MM/AAAA` (ADR R6); textos del cron en `api/` siguen bilingües en el servidor |
 | R-091 | Revisión 13/12/2026 | Primera carga de la PWA instalada liviana: sólo precachear recursos usados sin conexión | Rendimiento y PWA | R17 | Media | IMPLEMENTADO LOCALMENTE | Precache 5,1 MB → 875 kB (`dist/sw.js`); E2E de PWA y logo aprobados | ADR-020 (versionado de logo) se mantiene |
 | R-090 | Revisión 13/12/2026 | Producción sin vulnerabilidades conocidas, frontend modular y carga diferida de páginas | Mantenibilidad, seguridad y rendimiento | R17 | Alta | IMPLEMENTADO LOCALMENTE | `npm audit --omit=dev` 0; `src/pages`, `src/components`, `src/app`; chunks por página y proveedor; unitarias y E2E | ADR-040 |
@@ -18,7 +19,7 @@
 | R-004 | Rediseño Calendar | Calendario interno sin tareas | Alcance retirado | R1 | Alta | RETIRADO EN R5 | Datos históricos conservados fuera de la UI | ADR-007 |
 | R-005 | Rediseño Habits | Hábitos por área, registro retrospectivo y gráfico | MVP | R1 | Alta | IMPLEMENTADO | Registro persistente + SVG + crear/editar/archivar/eliminar/restaurar | ADR-002 |
 | R-006 | Especificación §11 | Concentración | MVP | 1 | Alta | IMPLEMENTADO | Temporizador y pausas | Recuperación tras cierre pendiente |
-| R-007 | Rediseño Progress/Settings | Progreso por área, apariencia, exportación y compartir | MVP | R1 | Alta | IMPLEMENTADO | Pruebas de cálculo + build | Auditoría a11y pendiente |
+| R-007 | Rediseño Progress/Settings | Progreso por área, apariencia, exportación y compartir | MVP | R1 | Alta | IMPLEMENTADO | Pruebas de cálculo + build | Auditoría a11y parcial en R-093 |
 | R-008 | Especificación §12 | Importación de cronogramas | Alcance retirado | 2 | Alta | RETIRADO EN R5 | Código, pruebas y dependencias eliminados | ADR-007 |
 | R-009 | Especificación §9 | Google Calendar | Alcance retirado | 4 | Media | RETIRADO EN R5 | Sin OAuth, adaptador ni UI | ADR-007 |
 | R-010 | Especificación §20 | Android y widget Hoy | Prueba técnica | 4 | Alta | NO INICIADO | Pendiente | Toolchain nativo |

@@ -1,5 +1,9 @@
 # Plan de implementación
 
+Accesibilidad 13/12/2026: diálogos con Escape, contención y retorno de foco;
+confirmaciones propias (`alertdialog`) en lugar de `window.confirm`; gráficos
+con valores en su nombre accesible (ADR-041).
+
 i18n 13/12/2026: login, carga, cierre de sesión, onboarding, notificaciones
 locales, compartir, error de sincronización y etiquetas trimestrales pasan a
 claves ES/EN (`tx`/`txf`). El login usa el idioma del navegador. Una prueba

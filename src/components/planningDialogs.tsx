@@ -12,6 +12,7 @@ import { localizedAreaName } from "../app/format";
 import { type Locale, colors, rebalanceGoalWeights } from "../app/shared";
 import { DateInput, Modal } from "./ui";
 import { tx } from "../i18n/copy";
+import { confirmAction } from "./confirmAction";
 
 export function AreaDialog({
   locale,
@@ -31,7 +32,14 @@ export function AreaDialog({
   );
   const [color, setColor] = useState(existing?.color ?? colors[0]);
   const remove = async () => {
-    if (!existing || !window.confirm(`${tx(locale, "remove")}?`)) return;
+    if (
+      !existing ||
+      !(await confirmAction({
+        message: tx(locale, "confirmArchiveArea"),
+        confirmLabel: tx(locale, "archive"),
+      }))
+    )
+      return;
     await db.areas.update(existing.id, {
       archived: true,
       archivedAt: new Date().toISOString(),
@@ -138,7 +146,15 @@ export function GoalDialog({
   const [reason, setReason] = useState(existing?.reason ?? "");
   const validDate = endDate >= quarter.startsAt && endDate <= quarter.endsAt;
   const remove = async () => {
-    if (!existing || !window.confirm(`${tx(locale, "remove")}?`)) return;
+    if (
+      !existing ||
+      !(await confirmAction({
+        message: tx(locale, "confirmRemove"),
+        confirmLabel: tx(locale, "remove"),
+        danger: true,
+      }))
+    )
+      return;
     await db.projects.delete(existing.id);
     await db.habits
       .where("projectId")

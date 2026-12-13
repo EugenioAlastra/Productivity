@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -20,6 +20,7 @@ import { formatDisplayDate, parseDisplayDate } from "../dates";
 import { monthName } from "../app/format";
 import { type Locale, type Tab, updateProfile } from "../app/shared";
 import { type CopyKey, tx } from "../i18n/copy";
+import { confirmAction } from "./confirmAction";
 
 export function Nav({
   tab,
@@ -128,8 +129,14 @@ export function LegacyFinanceOpeningNotice({
         <button
           type="button"
           className="primary"
-          onClick={() => {
-            if (!window.confirm(tx(locale, "confirmFinanceReset"))) return;
+          onClick={async () => {
+            if (
+              !(await confirmAction({
+                message: tx(locale, "confirmFinanceReset"),
+                confirmLabel: tx(locale, "startFinanceAtZero"),
+              }))
+            )
+              return;
             void updateProfile({
               ...newUserFinanceOpeningFields(new Date().toISOString()),
               financeOpeningBalanceOrigin: "user-reset",
@@ -312,20 +319,88 @@ export function Empty({
     </div>
   );
 }
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Open dialogs, innermost last: only the top one reacts to the keyboard. */
+const openModals: HTMLElement[] = [];
+
+function focusableIn(node: HTMLElement) {
+  return [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (element) => !element.closest("[aria-hidden='true']"),
+  );
+}
+
+/**
+ * Accessible dialog: Escape closes it, focus moves inside on open, Tab stays
+ * inside while it is open and focus returns to the opener when it closes.
+ * The first heading names the dialog.
+ */
 export function Modal({
   children,
   onClose,
+  role = "dialog",
 }: {
   children: React.ReactNode;
   onClose: () => void;
+  role?: "dialog" | "alertdialog";
 }) {
+  const ref = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const headingId = useId();
+  // Captured while rendering: by the time effects run, an autoFocus field
+  // inside the dialog already holds the focus.
+  const [opener] = useState(
+    () => document.activeElement as HTMLElement | null,
+  );
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    openModals.push(node);
+    const heading = node.querySelector<HTMLElement>("h1, h2, h3");
+    if (heading) {
+      heading.id ||= headingId;
+      node.setAttribute("aria-labelledby", heading.id);
+    }
+    if (!node.contains(document.activeElement))
+      (focusableIn(node)[0] ?? node).focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (openModals[openModals.length - 1] !== node) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = focusableIn(node);
+      if (!focusable.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !node.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      openModals.splice(openModals.indexOf(node), 1);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [headingId, opener]);
   return (
     <div
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <section className="modal" role="dialog" aria-modal="true">
+      <section className="modal" role={role} aria-modal="true" ref={ref} tabIndex={-1}>
         {children}
       </section>
     </div>

@@ -41,6 +41,7 @@ import {
   HabitDialog,
 } from "../components/planningDialogs";
 import { Nav } from "../components/ui";
+import { ConfirmHost } from "../components/ConfirmHost";
 import { type CopyKey, tx } from "../i18n/copy";
 import { Today } from "../pages/Today";
 
@@ -377,6 +378,7 @@ export function Workspace({
           onClose={() => setInvestmentDialog(undefined)}
         />
       )}
+      <ConfirmHost locale={locale} />
     </div>
   );
 }
