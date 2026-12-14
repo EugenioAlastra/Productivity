@@ -1,6 +1,7 @@
 import { tx } from "../i18n/copy";
 import { useEffect, useState } from "react";
 import { db } from "../db";
+import { BACKUP_TABLES, buildBackup } from "../backup";
 import {
   type Area,
   type Profile,
@@ -173,42 +174,11 @@ export async function rebalanceGoalWeights(areaId: string, quarterId?: string) {
   );
 }
 export async function exportData() {
-  const [
-    areas,
-    goals,
-    habits,
-    logs,
-    finances,
-    usdHoldings,
-    usdInvestments,
-    snapshots,
-  ] = await Promise.all([
-      db.areas.toArray(),
-      db.projects.toArray(),
-      db.habits.toArray(),
-      db.habitLogs.toArray(),
-      db.financialTransactions.toArray(),
-      db.usdHoldings.toArray(),
-      db.usdInvestments.toArray(),
-      db.areaProgressSnapshots.toArray(),
-    ]);
+  const tables = await Promise.all(
+    BACKUP_TABLES.map(async (table) => [table, await db.table(table).toArray()] as const),
+  );
   const blob = new Blob(
-    [
-      JSON.stringify(
-        {
-          areas,
-          goals,
-          habits,
-          habitLogs: logs,
-          finances,
-          usdHoldings,
-          usdInvestments,
-          progressSnapshots: snapshots,
-        },
-        null,
-        2,
-      ),
-    ],
+    [JSON.stringify(buildBackup(Object.fromEntries(tables)), null, 2)],
     { type: "application/json" },
   );
   const link = document.createElement("a");

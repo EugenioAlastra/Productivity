@@ -1701,3 +1701,40 @@ test("los diálogos se cierran con Escape, conservan el foco y archivar se puede
   await page.getByRole("button", { name: /All areas|Todas las áreas/ }).click();
   await expect(page.locator(".area-card", { hasText: "Estudios" })).toBeVisible();
 });
+
+test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page.getByRole("button", { name: /Finance|Finanzas/ }).last().click();
+  await addMovement(page, "expense", "900", "Supermercado", "variable");
+  await addMovement(page, "expense", "200", "Café", "smallExpense");
+
+  const budgets = page.locator(".budgets-panel");
+  await budgets.getByRole("button", { name: /New budget|Nuevo presupuesto/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Supermercado" }).click();
+  await dialog.getByLabel(/Monthly limit|Límite mensual/).fill("1000");
+  await dialog.getByRole("button", { name: /Save|Guardar/ }).click();
+  await expect(budgets.locator(".budget-row.warning")).toContainText("Supermercado");
+  await expect(budgets).toContainText(/90%/);
+
+  const reports = page.locator(".finance-reports");
+  await reports.getByRole("button", { name: /Last 6 months|Últimos 6 meses/ }).click();
+  await expect(reports.locator(".report-bar")).toHaveCount(6);
+  await expect(reports.locator(".report-categories")).toContainText("Supermercado");
+  const pdf = page.waitForEvent("download");
+  await reports.getByRole("button", { name: /Export PDF|Exportar PDF/ }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+
+  await page.getByRole("button", { name: /Settings|Configuración/ }).first().click();
+  const backup = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^(Export|Exportar)/ }).click();
+  const backupPath = await (await backup).path();
+  await page.locator("input[type=file]").setInputFiles(backupPath);
+  const proposal = page.getByRole("dialog");
+  await expect(proposal).toContainText(/Review before importing|Revisá antes de importar/);
+  await expect(proposal.getByRole("row", { name: /Transactions|Movimientos/ })).toContainText("2");
+  await proposal.getByRole("button", { name: /^(Import|Importar)$/ }).click();
+  await expect(page.locator(".toast-region")).toContainText(/Backup imported|Respaldo importado/);
+});

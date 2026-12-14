@@ -34,6 +34,8 @@ import {
 } from "../components/ui";
 import { tx } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
+import { BudgetsPanel } from "../components/BudgetsPanel";
+import { FinanceReports } from "../components/FinanceReports";
 
 export function FinancePage({
   locale,
@@ -154,6 +156,12 @@ export function FinancePage({
         />
       </div>
       </div>
+      <BudgetsPanel
+        locale={locale}
+        currency={currency}
+        monthKey={periodKey}
+        transactions={items}
+      />
       <UsdHoldingsSection
         locale={locale}
         holdings={holdings}
@@ -239,6 +247,12 @@ export function FinancePage({
           <Empty text={tx(locale, "noMovements")} />
         )}
       </section>
+      <FinanceReports
+        locale={locale}
+        currency={currency}
+        endMonth={periodKey}
+        transactions={items}
+      />
     </>
   );
 }

@@ -13,6 +13,8 @@ export default defineConfig({
           if (id.includes('@supabase')) return 'vendor-supabase';
           if (id.includes('dexie')) return 'vendor-dexie';
           if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+          // The PDF library and its dependencies load only when exporting.
+          if (/[\\/]node_modules[\\/](jspdf|fflate|html2canvas|dompurify|canvg|core-js|raf|rgbcolor|stackblur-canvas|svg-pathdata|performance-now|@babel)[\\/]/.test(id)) return undefined;
           return 'vendor';
         }
       }

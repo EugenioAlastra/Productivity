@@ -22,6 +22,7 @@ import {
   syncPushSubscriptionSettings,
 } from "../pushNotifications";
 import { NotificationPrefsControls } from "../components/NotificationPrefsControls";
+import { BackupImport } from "../components/BackupImport";
 import {
   type Locale,
   exportData,
@@ -193,6 +194,7 @@ export function SettingsPage({ profile }: { profile: Profile }) {
             <Download />
             {tx(locale, "export")}
           </button>
+          <BackupImport locale={locale} />
           <button
             className="ghost"
             onClick={() => void shareProductivity(locale)}

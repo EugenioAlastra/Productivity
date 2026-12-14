@@ -288,6 +288,11 @@ export interface Budget {
   amountMinor: number;
   currency: string;
   categoryId?: string;
+  /** Limits the budget to one expense classification (fixed, variable, ant expense). */
+  classification?: FinancialClassification;
+  /** Limits the budget to expenses with this description (case-insensitive), e.g. "Supermercado". */
+  description?: string;
+  /** periodKey "recurring": the same amount applies every month. */
   warningPercent: number;
   createdAt: string;
 }
