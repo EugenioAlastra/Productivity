@@ -304,6 +304,12 @@ export function Workspace({
             areas={areas}
             projects={projects}
             quarter={quarter}
+            habits={habits}
+            logs={logs}
+            restPeriods={restPeriods}
+            transactions={finances}
+            currency={profile.currency ?? "ARS"}
+            onNavigate={go}
           />
         )}
         {tab === "settings" && (

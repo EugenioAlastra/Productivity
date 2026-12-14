@@ -1,7 +1,18 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db";
-import { type Area, type Project, localDate, quarterFor } from "../domain";
+import {
+  type Area,
+  type FinancialTransaction,
+  type Habit,
+  type HabitLog,
+  type Project,
+  type RestPeriod,
+  localDate,
+  quarterFor,
+} from "../domain";
+import { weeklySummary } from "../weeklySummary";
+import { WeeklySummaryPanel } from "../components/WeeklySummaryPanel";
 import { localizedAreaName, number, percent, statusLabel } from "../app/format";
 import { type Locale, areaMetric } from "../app/shared";
 import { LifeWheel } from "../components/charts";
@@ -13,11 +24,23 @@ export function ProgressPage({
   areas,
   projects,
   quarter,
+  habits,
+  logs,
+  restPeriods,
+  transactions,
+  currency,
+  onNavigate,
 }: {
   locale: Locale;
   areas: Area[];
   projects: Project[];
   quarter: ReturnType<typeof quarterFor>;
+  habits: Habit[];
+  logs: HabitLog[];
+  restPeriods: RestPeriod[];
+  transactions: FinancialTransaction[];
+  currency: string;
+  onNavigate: (tab: "goals") => void;
 }) {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -100,9 +123,27 @@ export function ProgressPage({
         {metrics.length ? (
           <LifeWheel metrics={metrics} locale={locale} />
         ) : (
-          <Empty text={tx(locale, "noGoals")} />
+          <Empty
+            text={tx(locale, "noAreasProgress")}
+            action={tx(locale, "viewGoals")}
+            onAction={() => onNavigate("goals")}
+          />
         )}
       </div>
+      <WeeklySummaryPanel
+        locale={locale}
+        currency={currency}
+        summary={weeklySummary({
+          today: localDate(now),
+          areas,
+          habits,
+          logs,
+          restPeriods,
+          projects,
+          transactions,
+          currency,
+        })}
+      />
       {metrics.length ? (
           <div className="rating-grid compact-cards">
             {metrics.map((metric) => {
