@@ -2,6 +2,7 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-109 | Solicitud 14/12/2026 | Análisis de gastos (PDF) arriba de Movimientos en Finanzas; cambio de sección deslizante según dirección, con menú fijo e indicador que se desliza | UX | R18 | Media | VERIFICADO LOCALMENTE | View Transitions con dirección por orden de pestañas; páginas precargadas; 54 E2E | ADR-047 |
 | R-108 | Solicitud 14/12/2026 | Fluidez: transiciones entre secciones, diálogos animados, check animado y respuesta al tocar, respetando reducir movimiento | UX | R18 | Media | VERIFICADO LOCALMENTE | CSS gated por `prefers-reduced-motion` y `data-motion`; diálogos en portal; 54 E2E | ADR-047 |
 | R-107 | Solicitud 14/12/2026 | Deshacer en lugar de confirmar al eliminar, archivar, reabrir o reiniciar finanzas | UX y seguridad de datos | R18 | Alta | VERIFICADO LOCALMENTE | `runWithUndo` + `ToastHost`; E2E de archivar y eliminar movimiento con deshacer | ADR-046 |
 | R-106 | Solicitud 14/12/2026 | Importar desde un respaldo con propuesta previa y confirmación | Datos | R18 | Alta | VERIFICADO LOCALMENTE | `src/backup.ts` con pruebas; E2E exportar → importar | ADR-045 |
