@@ -40,8 +40,11 @@ import {
   HabitDialog,
 } from "../components/planningDialogs";
 import { Nav } from "../components/ui";
+import { habitTouchedRecently } from "./habitFeedback";
+import { ToastHost } from "../components/ToastHost";
+import { showToast } from "../components/toast";
 import { ConfirmHost } from "../components/ConfirmHost";
-import { type CopyKey, tx } from "../i18n/copy";
+import { type CopyKey, tx, txf } from "../i18n/copy";
 import { Today } from "../pages/Today";
 
 // Today is the landing page; the other pages load on demand (all chunks are
@@ -105,10 +108,12 @@ export function Workspace({
     ) ?? [];
   const habits = activeHabitsForAreas(storedHabits, areas);
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+  const restPeriods = useLiveQuery(() => db.restPeriods.toArray(), []) ?? [];
   const calculatedHabitStreakRecord = habitBestStreak(
     habits,
     logs,
     localDate(new Date()),
+    restPeriods,
   );
   const habitStreakRecord = Math.max(
     profile.habitStreakRecord ?? 0,
@@ -122,7 +127,15 @@ export function Workspace({
   useEffect(() => {
     if (calculatedHabitStreakRecord <= (profile.habitStreakRecord ?? 0)) return;
     void updateProfile({ habitStreakRecord: calculatedHabitStreakRecord });
-  }, [calculatedHabitStreakRecord, profile.habitStreakRecord]);
+    // Celebrate only a record the user has just earned, not one recalculated on load.
+    if (calculatedHabitStreakRecord >= 2 && habitTouchedRecently())
+      showToast({
+        message: txf(locale, "newBestStreak", {
+          days: String(calculatedHabitStreakRecord),
+        }),
+        tone: "celebrate",
+      });
+  }, [calculatedHabitStreakRecord, profile.habitStreakRecord, locale]);
   useEffect(() => {
     if (
       profile.cashOpeningBalanceMinor !== undefined &&
@@ -240,6 +253,7 @@ export function Workspace({
             logs={logs}
             bestStreak={habitStreakRecord}
             finances={finances}
+            restPeriods={restPeriods}
             quarter={quarter}
             onHabit={() => setHabitDialog("new")}
             onManual={() => setMovementDialog("new")}
@@ -266,6 +280,8 @@ export function Workspace({
             logs={logs}
             bestStreak={habitStreakRecord}
             quarter={quarter}
+            restPeriods={restPeriods}
+            haptics={profile.hapticsEnabled !== false}
             onHabit={setHabitDialog}
           />
         )}
@@ -358,6 +374,7 @@ export function Workspace({
         />
       )}
       <ConfirmHost locale={locale} />
+      <ToastHost />
     </div>
   );
 }

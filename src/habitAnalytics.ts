@@ -1,4 +1,11 @@
-import { isHabitScheduled, localDate, type Habit, type HabitLog } from "./domain";
+import {
+  isHabitScheduled,
+  localDate,
+  restPeriodFor,
+  type Habit,
+  type HabitLog,
+  type RestPeriod,
+} from "./domain";
 
 export interface HabitHistoryPoint {
   date: string;
@@ -6,10 +13,17 @@ export interface HabitHistoryPoint {
   scheduled: number;
   percentage: number;
   future?: boolean;
+  /** Paused day (rest, travel, illness…): not counted. */
+  rest?: boolean;
 }
 
-export function scheduledHabitsForDate(habits: Habit[], date: Date) {
+export function scheduledHabitsForDate(
+  habits: Habit[],
+  date: Date,
+  restPeriods: RestPeriod[] = [],
+) {
   const dateKey = localDate(date);
+  if (restPeriodFor(restPeriods, dateKey)) return [];
   return habits.filter(
     (habit) =>
       !habit.archived &&
@@ -24,6 +38,7 @@ export function habitCompletionHistory(
   startsAt: string,
   endsAt: string,
   asOf = endsAt,
+  restPeriods: RestPeriod[] = [],
 ): HabitHistoryPoint[] {
   const points: HabitHistoryPoint[] = [];
   const end = new Date(`${endsAt}T12:00:00`);
@@ -40,6 +55,16 @@ export function habitCompletionHistory(
         scheduled: 0,
         percentage: 0,
         future: true,
+      });
+      continue;
+    }
+    if (restPeriodFor(restPeriods, date)) {
+      points.push({
+        date,
+        completed: 0,
+        scheduled: 0,
+        percentage: 0,
+        rest: true,
       });
       continue;
     }
@@ -66,8 +91,13 @@ export function habitStreak(
   habits: Habit[],
   logs: HabitLog[],
   asOf: string,
+  restPeriods: RestPeriod[] = [],
 ): number {
   let streak = 0;
+  const earliest = habits.reduce(
+    (min, habit) => (habit.createdAt.slice(0, 10) < min ? habit.createdAt.slice(0, 10) : min),
+    asOf,
+  );
   const completedByDate = new Set(
     logs
       .filter((log) => log.completed)
@@ -80,6 +110,9 @@ export function habitStreak(
     cursor.setDate(cursor.getDate() - 1)
   ) {
     const date = localDate(cursor);
+    if (date < earliest) return streak;
+    // Los días de descanso o modo especial no suman ni cortan la racha.
+    if (restPeriodFor(restPeriods, date)) continue;
     const scheduled = scheduledHabitsForDate(habits, cursor);
     const completed =
       scheduled.length > 0 &&
@@ -100,6 +133,7 @@ export function habitBestStreak(
   habits: Habit[],
   logs: HabitLog[],
   asOf: string,
+  restPeriods: RestPeriod[] = [],
 ): number {
   if (!habits.length) return 0;
 
@@ -122,6 +156,7 @@ export function habitBestStreak(
     cursor.setDate(cursor.getDate() + 1)
   ) {
     const date = localDate(cursor);
+    if (restPeriodFor(restPeriods, date)) continue;
     const scheduled = scheduledHabitsForDate(habits, cursor);
     const completed =
       scheduled.length > 0 &&

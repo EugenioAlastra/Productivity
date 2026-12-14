@@ -1,4 +1,5 @@
-import { CirclePlus } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, CirclePlus, Palmtree, Sparkles } from "lucide-react";
 import {
   type Area,
   type FinancialTransaction,
@@ -6,14 +7,19 @@ import {
   type HabitLog,
   type Profile,
   type Project,
+  type RestPeriod,
   financialSummary,
   isHabitScheduled,
+  localDate,
   quarterFor,
+  restPeriodFor,
   shouldOfferLegacyFinanceReset,
 } from "../domain";
+import { type NextAction, nextActions } from "../nextActions";
 import { habitStreak } from "../habitAnalytics";
 import { formatLongDate, moneyFormatter } from "../app/format";
 import {
+  type Locale,
   type Tab,
   areaMetric,
   financeOpeningState,
@@ -27,7 +33,11 @@ import {
   Metric,
   StreakCounters,
 } from "../components/ui";
-import { tx } from "../i18n/copy";
+import { tx, txf } from "../i18n/copy";
+import { db } from "../db";
+import { runWithUndo } from "../app/undo";
+import { RestPeriodDialog } from "../components/planningDialogs";
+import { restReasonLabel } from "../app/format";
 
 export function Today({
   profile,
@@ -38,6 +48,7 @@ export function Today({
   logs,
   bestStreak,
   finances,
+  restPeriods,
   quarter,
   onHabit,
   onManual,
@@ -51,6 +62,7 @@ export function Today({
   logs: HabitLog[];
   bestStreak: number;
   finances: FinancialTransaction[];
+  restPeriods: RestPeriod[];
   quarter: ReturnType<typeof quarterFor>;
   onHabit: () => void;
   onManual: () => void;
@@ -66,9 +78,14 @@ export function Today({
       (log) =>
         log.habitId === habit.id && log.date === today && log.completed,
     );
+  const logFor = (habit: Habit) =>
+    logs.find((log) => log.habitId === habit.id && log.date === today);
   const pendingHabits = scheduled.filter((habit) => !isCompletedToday(habit));
   const completedHabits = scheduled.filter(isCompletedToday);
-  const streak = habitStreak(habits, logs, today);
+  const streak = habitStreak(habits, logs, today, restPeriods);
+  const restToday = restPeriodFor(restPeriods, today);
+  const [restDialog, setRestDialog] = useState(false);
+  const haptics = profile.hapticsEnabled !== false;
   const monthKey = today.slice(0, 7);
   const monthly = finances.filter((item) => item.date.startsWith(monthKey));
   const summary = financialSummary(monthly);
@@ -103,6 +120,56 @@ export function Today({
           <p>{tx(locale, "dayState")}</p>
         </div>
       </header>
+      {restToday && (
+        <aside className="rest-banner" aria-live="polite">
+          <Palmtree aria-hidden="true" />
+          <p>
+            {txf(locale, "restActiveToday", {
+              reason: restReasonLabel(locale, restToday.reason).toLowerCase(),
+            })}
+          </p>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() =>
+              void runWithUndo(locale, tx(locale, "restEndedToast"), async () => {
+                const yesterday = new Date(`${today}T12:00:00`);
+                yesterday.setDate(yesterday.getDate() - 1);
+                const end = localDate(yesterday);
+                if (restToday.startDate > end) await db.restPeriods.delete(restToday.id);
+                else await db.restPeriods.update(restToday.id, { endDate: end });
+                return () => db.restPeriods.put(restToday);
+              })
+            }
+          >
+            {tx(locale, "endRestToday")}
+          </button>
+        </aside>
+      )}
+      <NextUp
+        locale={locale}
+        actions={nextActions({
+          today,
+          areasCount: areas.length,
+          habits,
+          pendingHabits: restToday ? [] : pendingHabits,
+          goals: projects.filter((project) =>
+            (project.quarterIds ?? []).length
+              ? project.quarterIds?.includes(quarter.id)
+              : project.endDate >= quarter.startsAt,
+          ),
+          transactions: finances,
+        })}
+        onAction={(action) => {
+          if (action.kind === "createHabit") onHabit();
+          else if (action.kind === "logMoney") onManual();
+          else if (action.kind === "pendingHabits")
+            document
+              .querySelector(".today-habits")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          else if (action.kind !== "allDone") onNavigate("goals");
+        }}
+      />
       <div className="today-summary-grid">
         <section className="panel today-habits">
           <div className="panel-heading">
@@ -138,7 +205,9 @@ export function Today({
                       (project) => project.id === habit.projectId,
                     )}
                     date={today}
-                    done={false}
+                    log={logFor(habit)}
+                    locale={locale}
+                    haptics={haptics}
                   />
                 ))}
               </div>
@@ -166,7 +235,9 @@ export function Today({
                           (project) => project.id === habit.projectId,
                         )}
                         date={today}
-                        done
+                        log={logFor(habit)}
+                        locale={locale}
+                        haptics={haptics}
                       />
                     ))}
                   </div>
@@ -176,10 +247,23 @@ export function Today({
           )}
           {!scheduled.length && (
             <Empty
-              text={tx(locale, "noHabits")}
+              text={tx(locale, habits.length ? "noHabitsToday" : "noHabitsYet")}
               action={tx(locale, "createHabit")}
               onAction={onHabit}
             />
+          )}
+          {!restToday && (
+            <button
+              type="button"
+              className="text-button rest-link"
+              onClick={() => setRestDialog(true)}
+            >
+              <Palmtree aria-hidden="true" />
+              {tx(locale, "pauseHabits")}
+            </button>
+          )}
+          {restDialog && (
+            <RestPeriodDialog locale={locale} onClose={() => setRestDialog(false)} />
           )}
         </section>
         <section className="panel finance-summary">
@@ -235,5 +319,83 @@ export function Today({
         </section>
       </div>
     </>
+  );
+}
+
+function nextActionText(locale: Locale, action: NextAction) {
+  switch (action.kind) {
+    case "createArea":
+      return { title: tx(locale, "nextCreateArea"), cta: tx(locale, "addArea") };
+    case "createHabit":
+      return { title: tx(locale, "nextCreateHabit"), cta: tx(locale, "startNow") };
+    case "createGoal":
+      return { title: tx(locale, "nextCreateGoal"), cta: tx(locale, "viewGoals") };
+    case "pendingHabits":
+      return {
+        title: txf(locale, "nextPendingHabits", { count: String(action.count) }),
+        detail: action.names.join(" · "),
+        cta: tx(locale, "goToHabits"),
+      };
+    case "overdueGoal":
+      return {
+        title: txf(locale, "nextOverdueGoal", { name: action.name }),
+        detail: txf(locale, "daysLate", { days: String(action.days) }),
+        cta: tx(locale, "review"),
+      };
+    case "goalDueSoon":
+      return {
+        title: txf(locale, "nextGoalDueSoon", { name: action.name }),
+        detail:
+          action.days === 0
+            ? tx(locale, "dueToday")
+            : `${action.days} ${tx(locale, "daysLeft")}`,
+        cta: tx(locale, "review"),
+      };
+    case "logMoney":
+      return {
+        title: tx(locale, "nextLogMoney"),
+        detail: action.days ? txf(locale, "daysWithoutMovements", { days: String(action.days) }) : undefined,
+        cta: tx(locale, "logNow"),
+      };
+    case "allDone":
+      return { title: tx(locale, "nextAllDone") };
+  }
+}
+
+function NextUp({
+  locale,
+  actions,
+  onAction,
+}: {
+  locale: Locale;
+  actions: NextAction[];
+  onAction: (action: NextAction) => void;
+}) {
+  return (
+    <section className="panel next-up" aria-labelledby="next-up-title">
+      <h2 id="next-up-title">
+        <Sparkles aria-hidden="true" />
+        {tx(locale, "nextUp")}
+      </h2>
+      <ul>
+        {actions.map((action, index) => {
+          const text = nextActionText(locale, action);
+          return (
+            <li key={`${action.kind}-${index}`} className={`next-up-item ${action.kind}`}>
+              <div>
+                <strong>{text.title}</strong>
+                {text.detail && <small>{text.detail}</small>}
+              </div>
+              {text.cta && (
+                <button type="button" className="ghost" onClick={() => onAction(action)}>
+                  {text.cta}
+                  <ArrowRight aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

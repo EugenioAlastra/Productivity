@@ -1,20 +1,27 @@
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CirclePlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, CirclePlus, Palmtree, X } from "lucide-react";
 import {
   type Area,
   type Habit,
   type HabitLog,
   type Project,
+  type RestPeriod,
   isHabitScheduled,
   localDate,
   quarterFor,
+  restPeriodFor,
 } from "../domain";
+import { db } from "../db";
+import { runWithUndo } from "../app/undo";
+import { formatDisplayDate } from "../dates";
+import { RestPeriodDialog } from "../components/planningDialogs";
+import { restReasonLabel } from "../app/format";
 import { habitCompletionHistory, habitStreak } from "../habitAnalytics";
 import { localizedAreaName } from "../app/format";
 import { type Locale, useCurrentLocalDate } from "../app/shared";
 import { HabitHistoryChart } from "../components/charts";
 import { DateInput, Empty, HabitQuick, StreakCounters } from "../components/ui";
-import { tx } from "../i18n/copy";
+import { tx, txf } from "../i18n/copy";
 
 export function HabitsPage({
   locale,
@@ -24,6 +31,8 @@ export function HabitsPage({
   logs,
   bestStreak,
   quarter,
+  restPeriods,
+  haptics,
   onHabit,
 }: {
   locale: Locale;
@@ -33,6 +42,8 @@ export function HabitsPage({
   logs: HabitLog[];
   bestStreak: number;
   quarter: ReturnType<typeof quarterFor>;
+  restPeriods: RestPeriod[];
+  haptics: boolean;
   onHabit: (habit: Habit | "new") => void;
 }) {
   const [filter, setFilter] = useState("all");
@@ -51,8 +62,14 @@ export function HabitsPage({
     quarter.startsAt,
     quarter.endsAt,
     today,
+    restPeriods,
   );
-  const streak = habitStreak(habits, logs, today);
+  const streak = habitStreak(habits, logs, today, restPeriods);
+  const [restDialog, setRestDialog] = useState(false);
+  const restOnDate = restPeriodFor(restPeriods, date);
+  const visiblePauses = restPeriods
+    .filter((period) => period.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
   const areasWithHabits = areas
     .filter((area) => filter === "all" || filter === area.id)
     .map((area) => ({
@@ -141,6 +158,25 @@ export function HabitsPage({
           <ChevronRight />
         </button>
       </div>
+      {restOnDate && (
+        <aside className="rest-banner" aria-live="polite">
+          <Palmtree aria-hidden="true" />
+          <p>
+            {txf(locale, "restOnDate", {
+              reason: restReasonLabel(locale, restOnDate.reason),
+            })}
+          </p>
+        </aside>
+      )}
+      {!habits.length && (
+        <section className="panel">
+          <Empty
+            text={tx(locale, "noHabitsYet")}
+            action={tx(locale, "createHabit")}
+            onAction={() => onHabit("new")}
+          />
+        </section>
+      )}
       <div className="habit-area-grid">
         {areasWithHabits.map(({ area, items }) => (
           <section className="panel habit-area" key={area.id}>
@@ -155,12 +191,11 @@ export function HabitsPage({
                         (project) => project.id === habit.projectId,
                       )}
                       date={date}
-                      done={logs.some(
-                        (log) =>
-                          log.habitId === habit.id &&
-                          log.date === date &&
-                          log.completed,
+                      log={logs.find(
+                        (log) => log.habitId === habit.id && log.date === date,
                       )}
+                      locale={locale}
+                      haptics={haptics}
                     />
                     <button
                       className="text-button"
@@ -178,6 +213,49 @@ export function HabitsPage({
         ))}
       </div>
       <HabitHistoryChart locale={locale} points={history} />
+      <section className="panel rest-panel">
+        <div className="panel-heading">
+          <h2>
+            <Palmtree aria-hidden="true" />
+            {tx(locale, "specialMode")}
+          </h2>
+          <button className="ghost" onClick={() => setRestDialog(true)}>
+            {tx(locale, "schedulePause")}
+          </button>
+        </div>
+        <small>{tx(locale, "pauseHabitsHelp")}</small>
+        {visiblePauses.length ? (
+          <ul className="rest-list">
+            {visiblePauses.map((period) => (
+              <li key={period.id}>
+                <strong>{restReasonLabel(locale, period.reason)}</strong>
+                <span>
+                  {formatDisplayDate(period.startDate)} – {formatDisplayDate(period.endDate)}
+                  {period.note ? ` · ${period.note}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${tx(locale, "remove")} ${restReasonLabel(locale, period.reason)}`}
+                  onClick={() =>
+                    void runWithUndo(locale, tx(locale, "restRemovedToast"), async () => {
+                      await db.restPeriods.delete(period.id);
+                      return () => db.restPeriods.put(period);
+                    })
+                  }
+                >
+                  <X />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted-text">{tx(locale, "noPauses")}</p>
+        )}
+      </section>
+      {restDialog && (
+        <RestPeriodDialog locale={locale} onClose={() => setRestDialog(false)} />
+      )}
     </>
   );
 }

@@ -6,20 +6,31 @@ import {
   ChevronLeft,
   ChevronRight,
   Flame,
+  Minus,
+  Plus,
   Trophy,
 } from "lucide-react";
 import { db } from "../db";
 import {
   type Habit,
+  type HabitLog,
   type Project,
   type Theme,
+  habitKind,
+  habitLogFor,
   newUserFinanceOpeningFields,
 } from "../domain";
 import { formatDisplayDate, parseDisplayDate } from "../dates";
 import { monthName } from "../app/format";
-import { type Locale, type Tab, updateProfile } from "../app/shared";
+import {
+  type Locale,
+  type Tab,
+  PROFILE_ID,
+  updateProfile,
+} from "../app/shared";
 import { type CopyKey, tx } from "../i18n/copy";
-import { confirmAction } from "./confirmAction";
+import { runWithUndo } from "../app/undo";
+import { habitFeedback } from "../app/habitFeedback";
 
 export function Nav({
   tab,
@@ -128,19 +139,18 @@ export function LegacyFinanceOpeningNotice({
         <button
           type="button"
           className="primary"
-          onClick={async () => {
-            if (
-              !(await confirmAction({
-                message: tx(locale, "confirmFinanceReset"),
-                confirmLabel: tx(locale, "startFinanceAtZero"),
-              }))
-            )
-              return;
-            void updateProfile({
-              ...newUserFinanceOpeningFields(new Date().toISOString()),
-              financeOpeningBalanceOrigin: "user-reset",
-            });
-          }}
+          onClick={() =>
+            void runWithUndo(locale, tx(locale, "financeResetToast"), async () => {
+              const previous = await db.profiles.get(PROFILE_ID);
+              await updateProfile({
+                ...newUserFinanceOpeningFields(new Date().toISOString()),
+                financeOpeningBalanceOrigin: "user-reset",
+              });
+              return async () => {
+                if (previous) await db.profiles.put(previous);
+              };
+            })
+          }
         >
           {tx(locale, "startFinanceAtZero")}
         </button>
@@ -236,35 +246,104 @@ export function MonthSelector({
     </section>
   );
 }
+function formatAmount(value: number, locale: Locale) {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+}
 export function HabitQuick({
   habit,
   project,
   date,
-  done,
+  log,
+  locale,
+  haptics = true,
 }: {
   habit: Habit;
   project?: Project;
   date: string;
-  done: boolean;
+  log?: HabitLog;
+  locale: Locale;
+  haptics?: boolean;
 }) {
+  const kind = habitKind(habit);
+  const done = Boolean(log?.completed);
+  const record = (value: number) => {
+    const next = habitLogFor(habit, date, value);
+    habitFeedback(next.completed && !done, haptics);
+    return db.habitLogs.put(next);
+  };
+  if (kind === "check")
+    return (
+      <button
+        className={`habit-quick${done ? " done" : ""}`}
+        aria-pressed={done}
+        onClick={() => void record(done ? 0 : 1)}
+      >
+        <span className="check-button">{done && <Check />}</span>
+        <span>
+          <strong>{habit.name}</strong>
+          {project && <small>{project.name}</small>}
+        </span>
+      </button>
+    );
+  const value = log?.value ?? 0;
+  const target = habit.target ?? 0;
+  const unit = habit.unit ? ` ${habit.unit}` : "";
+  const progress =
+    kind === "quantity" && target > 0
+      ? Math.min(100, (value / target) * 100)
+      : log
+        ? 100
+        : 0;
+  const step = target >= 20 ? 5 : 1;
   return (
-    <button
-      className={`habit-quick${done ? " done" : ""}`}
-      onClick={() =>
-        void db.habitLogs.put({
-          id: `${habit.id}-${date}`,
-          habitId: habit.id,
-          date,
-          completed: !done,
-        })
-      }
+    <div
+      className={`habit-quick habit-quick-amount${done ? " done" : ""}${
+        kind === "reduce" && log && !done ? " over" : ""
+      }`}
     >
-      <span className="check-button">{done && <Check />}</span>
-      <span>
-        <strong>{habit.name}</strong>
-        {project && <small>{project.name}</small>}
-      </span>
-    </button>
+      <button
+        type="button"
+        className="habit-quick-main"
+        aria-pressed={done}
+        onClick={() => {
+          if (kind === "quantity") void record(done ? 0 : target);
+          else if (log) void db.habitLogs.delete(log.id);
+          else void record(0);
+        }}
+      >
+        <span className="check-button">{done && <Check />}</span>
+        <span>
+          <strong>{habit.name}</strong>
+          <small>
+            {formatAmount(value, locale)}
+            {" / "}
+            {kind === "reduce" ? "≤ " : ""}
+            {formatAmount(target, locale)}
+            {unit}
+            {project ? ` · ${project.name}` : ""}
+          </small>
+          <i className="habit-amount-bar" aria-hidden="true">
+            <b style={{ width: `${progress}%` }} />
+          </i>
+        </span>
+      </button>
+      <div className="habit-stepper">
+        <button
+          type="button"
+          aria-label={`${tx(locale, "decrease")} ${habit.name}`}
+          onClick={() => void record(Math.max(0, value - step))}
+        >
+          <Minus />
+        </button>
+        <button
+          type="button"
+          aria-label={`${tx(locale, "increase")} ${habit.name}`}
+          onClick={() => void record(value + step)}
+        >
+          <Plus />
+        </button>
+      </div>
+    </div>
   );
 }
 export function Metric({

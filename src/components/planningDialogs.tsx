@@ -4,15 +4,17 @@ import { createId, db } from "../db";
 import {
   type Area,
   type Habit,
+  type HabitKind,
   type Project,
+  type RestReason,
   localDate,
   quarterFor,
 } from "../domain";
-import { localizedAreaName } from "../app/format";
+import { localizedAreaName, restReasonLabel } from "../app/format";
 import { type Locale, colors, rebalanceGoalWeights } from "../app/shared";
 import { DateInput, Modal } from "./ui";
 import { tx } from "../i18n/copy";
-import { confirmAction } from "./confirmAction";
+import { runWithUndo } from "../app/undo";
 
 export function AreaDialog({
   locale,
@@ -32,19 +34,16 @@ export function AreaDialog({
   );
   const [color, setColor] = useState(existing?.color ?? colors[0]);
   const remove = async () => {
-    if (
-      !existing ||
-      !(await confirmAction({
-        message: tx(locale, "confirmArchiveArea"),
-        confirmLabel: tx(locale, "archive"),
-      }))
-    )
-      return;
-    await db.areas.update(existing.id, {
-      archived: true,
-      archivedAt: new Date().toISOString(),
-    });
+    if (!existing) return;
     onClose();
+    await runWithUndo(locale, tx(locale, "areaArchivedToast"), async () => {
+      await db.areas.update(existing.id, {
+        archived: true,
+        archivedAt: new Date().toISOString(),
+      });
+      return () =>
+        db.areas.update(existing.id, { archived: false, archivedAt: undefined });
+    });
   };
   return (
     <Modal onClose={onClose}>
@@ -146,22 +145,28 @@ export function GoalDialog({
   const [reason, setReason] = useState(existing?.reason ?? "");
   const validDate = endDate >= quarter.startsAt && endDate <= quarter.endsAt;
   const remove = async () => {
-    if (
-      !existing ||
-      !(await confirmAction({
-        message: tx(locale, "confirmRemove"),
-        confirmLabel: tx(locale, "remove"),
-        danger: true,
-      }))
-    )
-      return;
-    await db.projects.delete(existing.id);
-    await db.habits
-      .where("projectId")
-      .equals(existing.id)
-      .modify({ projectId: undefined });
-    await rebalanceGoalWeights(areaId, quarter.id);
+    if (!existing) return;
     onClose();
+    await runWithUndo(locale, tx(locale, "goalRemovedToast"), async () => {
+      const siblings = await db.projects
+        .where("areaId")
+        .equals(areaId)
+        .toArray();
+      const linkedHabits = await db.habits
+        .where("projectId")
+        .equals(existing.id)
+        .toArray();
+      await db.projects.delete(existing.id);
+      await db.habits
+        .where("projectId")
+        .equals(existing.id)
+        .modify({ projectId: undefined });
+      await rebalanceGoalWeights(areaId, quarter.id);
+      return async () => {
+        await db.projects.bulkPut(siblings);
+        await db.habits.bulkPut(linkedHabits);
+      };
+    });
   };
   return (
     <Modal onClose={onClose}>
@@ -296,6 +301,9 @@ export function HabitDialog({
     existing?.weeklyTarget?.toString() ?? "",
   );
   const weeklyTargetNumber = Number(weeklyTarget);
+  const [kind, setKind] = useState<HabitKind>(existing?.kind ?? "check");
+  const [target, setTarget] = useState(existing?.target?.toString() ?? "");
+  const [unit, setUnit] = useState(existing?.unit ?? "");
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(
     existing?.frequency === "weekly-count" ? (existing.daysOfWeek ?? []) : [],
   );
@@ -326,6 +334,9 @@ export function HabitDialog({
                 : frequency === "weekly-count" && daysOfWeek.length
                   ? daysOfWeek
                   : undefined,
+            kind: kind === "check" ? undefined : kind,
+            target: kind === "check" ? undefined : Number(target),
+            unit: kind === "check" ? undefined : unit.trim() || undefined,
             archived: false,
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           });
@@ -375,6 +386,42 @@ export function HabitDialog({
               ))}
           </select>
         </label>
+        <label>
+          {tx(locale, "habitKind")}
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as HabitKind)}
+          >
+            <option value="check">{tx(locale, "habitKindCheck")}</option>
+            <option value="quantity">{tx(locale, "habitKindQuantity")}</option>
+            <option value="reduce">{tx(locale, "habitKindReduce")}</option>
+          </select>
+        </label>
+        {kind !== "check" && (
+          <div className="habit-target-fields">
+            <label>
+              {tx(locale, kind === "quantity" ? "dailyGoal" : "dailyLimit")}
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                required
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+            </label>
+            <label>
+              {tx(locale, "unit")}
+              <input
+                value={unit}
+                maxLength={24}
+                placeholder={tx(locale, "unitPlaceholder")}
+                onChange={(event) => setUnit(event.target.value)}
+              />
+            </label>
+          </div>
+        )}
         <label>
           {tx(locale, "frequency")}
           <select
@@ -448,17 +495,35 @@ export function HabitDialog({
             <button
               type="button"
               className="danger-button"
-              onClick={() =>
-                void db
-                  .transaction("rw", [db.habits, db.habitLogs], async () => {
-                    await db.habitLogs
+              onClick={() => {
+                onClose();
+                void runWithUndo(
+                  locale,
+                  tx(locale, "habitRemovedToast"),
+                  async () => {
+                    const habitLogs = await db.habitLogs
                       .where("habitId")
                       .equals(existing.id)
-                      .delete();
-                    await db.habits.update(existing.id, { archived: true });
-                  })
-                  .then(onClose)
-              }
+                      .toArray();
+                    await db.transaction(
+                      "rw",
+                      [db.habits, db.habitLogs],
+                      async () => {
+                        await db.habitLogs
+                          .where("habitId")
+                          .equals(existing.id)
+                          .delete();
+                        await db.habits.update(existing.id, { archived: true });
+                      },
+                    );
+                    return () =>
+                      db.transaction("rw", [db.habits, db.habitLogs], async () => {
+                        await db.habits.update(existing.id, { archived: false });
+                        await db.habitLogs.bulkPut(habitLogs);
+                      });
+                  },
+                );
+              }}
             >
               {tx(locale, "remove")}
             </button>
@@ -468,6 +533,81 @@ export function HabitDialog({
             {tx(locale, "cancel")}
           </button>
           <button className="primary">{tx(locale, "save")}</button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+const REST_REASONS: RestReason[] = ["rest", "travel", "sick", "exams", "other"];
+export function RestPeriodDialog({
+  locale,
+  onClose,
+}: {
+  locale: Locale;
+  onClose: () => void;
+}) {
+  const today = localDate(new Date());
+  const [startDate, setStartDate] = useState(today);
+  const [endDate, setEndDate] = useState(today);
+  const [reason, setReason] = useState<RestReason>("rest");
+  const [note, setNote] = useState("");
+  const valid = startDate <= endDate;
+  return (
+    <Modal onClose={onClose}>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (!valid) return;
+          await db.restPeriods.put({
+            id: createId(),
+            startDate,
+            endDate,
+            reason,
+            note: note.trim() || undefined,
+            createdAt: new Date().toISOString(),
+          });
+          onClose();
+        }}
+      >
+        <h2>{tx(locale, "pauseHabits")}</h2>
+        <p className="dialog-help">{tx(locale, "pauseHabitsHelp")}</p>
+        <fieldset className="choice-chips">
+          <legend>{tx(locale, "restReason")}</legend>
+          {REST_REASONS.map((value) => (
+            <button
+              type="button"
+              key={value}
+              className={reason === value ? "active" : ""}
+              aria-pressed={reason === value}
+              onClick={() => setReason(value)}
+            >
+              {restReasonLabel(locale, value)}
+            </button>
+          ))}
+        </fieldset>
+        <div className="habit-target-fields">
+          <label>
+            {tx(locale, "from")}
+            <DateInput value={startDate} onChange={setStartDate} />
+          </label>
+          <label>
+            {tx(locale, "to")}
+            <DateInput value={endDate} onChange={setEndDate} />
+          </label>
+        </div>
+        {!valid && <small className="form-error">{tx(locale, "invalidRange")}</small>}
+        <label>
+          {tx(locale, "noteOptional")}
+          <input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
+        </label>
+        <footer>
+          <span className="footer-spacer" />
+          <button type="button" className="ghost" onClick={onClose}>
+            {tx(locale, "cancel")}
+          </button>
+          <button className="primary" disabled={!valid}>
+            {tx(locale, "save")}
+          </button>
         </footer>
       </form>
     </Modal>

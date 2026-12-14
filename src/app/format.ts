@@ -1,5 +1,5 @@
 import { intlLocale } from "../i18n/copy";
-import { type AreaStatus, type FinancialClassification } from "../domain";
+import { type AreaStatus, type FinancialClassification, type RestReason } from "../domain";
 import { formatDisplayDate } from "../dates";
 import { type SyncViewState } from "../supabase";
 import { type Locale } from "./shared";
@@ -171,4 +171,8 @@ export function daysUntil(value: string) {
       (new Date(`${value}T23:59:59`).getTime() - Date.now()) / 86400000,
     ),
   );
+}
+
+export function restReasonLabel(locale: Locale, reason: RestReason) {
+  return tx(locale, `restReason_${reason}` as const);
 }

@@ -10,6 +10,11 @@ import {
   localDate,
 } from "../domain";
 import { calculateExpression } from "../calculator";
+import {
+  frequentDescriptions,
+  readMovementMemory,
+  rememberMovement,
+} from "../movementMemory";
 import { classificationLabel } from "../app/format";
 import { type Locale } from "../app/shared";
 import { DateInput, Modal } from "./ui";
@@ -41,6 +46,15 @@ export function MovementDialog({
     existing ? String(existing.amountMinor / 100) : "",
   );
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [description, setDescription] = useState(existing?.description ?? "");
+  const chooseType = (value: "income" | "expense") => {
+    setType(value);
+    if (existing) return;
+    // Nuevo movimiento: retoma la última elección para este tipo.
+    const memory = readMovementMemory(value);
+    if (memory.moneyKind) setMoneyKind((current) => current ?? memory.moneyKind);
+    if (memory.classification) setClassification(memory.classification);
+  };
   const descriptions =
     useLiveQuery(() => db.financialTransactions.toArray(), []) ?? [];
   const descriptionOptions = [
@@ -50,6 +64,8 @@ export function MovementDialog({
         .filter((value): value is string => Boolean(value)),
     ),
   ];
+  const suggestions =
+    type && !existing ? frequentDescriptions(descriptions, type, 6) : [];
   const classifications: FinancialClassification[] =
     type === "income"
       ? ["fixed", "variable", "occasional"]
@@ -70,6 +86,7 @@ export function MovementDialog({
           event.preventDefault();
           if (!type || !moneyKind) return;
           const data = new FormData(event.currentTarget);
+          rememberMovement(type, { moneyKind, classification });
           await db.financialTransactions.put({
             id: existing?.id ?? createId(),
             type,
@@ -79,7 +96,7 @@ export function MovementDialog({
             date,
             categoryName: existing?.categoryName,
             classification,
-            description: String(data.get("description") || "") || undefined,
+            description: description.trim() || undefined,
             paymentMethod: existing?.paymentMethod,
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           });
@@ -96,7 +113,7 @@ export function MovementDialog({
                 type="button"
                 className={type === value ? "active" : ""}
                 aria-pressed={type === value}
-                onClick={() => setType(value)}
+                onClick={() => chooseType(value)}
               >
                 {tx(locale, value === "income" ? "incomeOne" : "expense")}
               </button>
@@ -148,6 +165,7 @@ export function MovementDialog({
               <div className="amount-calculator-control">
                 <input
                   required
+                  autoFocus={!existing}
                   name="amount"
                   type="number"
                   inputMode="decimal"
@@ -173,7 +191,8 @@ export function MovementDialog({
                 name="description"
                 list="transaction-description-history"
                 autoComplete="off"
-                defaultValue={existing?.description}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
               />
               <datalist id="transaction-description-history">
                 {descriptionOptions.map((description) => (
@@ -181,6 +200,29 @@ export function MovementDialog({
                 ))}
               </datalist>
             </label>
+            {suggestions.length > 0 && (
+              <div
+                className="quick-descriptions"
+                role="group"
+                aria-label={tx(locale, "frequentDescriptions")}
+              >
+                {suggestions.map((item) => (
+                  <button
+                    type="button"
+                    key={item.description}
+                    className={description === item.description ? "active" : ""}
+                    onClick={() => {
+                      setDescription(item.description);
+                      if (item.classification && classifications.includes(item.classification))
+                        setClassification(item.classification);
+                      if (item.moneyKind) setMoneyKind(item.moneyKind);
+                    }}
+                  >
+                    {item.description}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
         <footer>

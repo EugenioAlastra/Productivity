@@ -42,7 +42,7 @@ import {
 } from "../app/shared";
 import { Empty, Modal, ProgressBar } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
-import { confirmAction } from "../components/confirmAction";
+import { runWithUndo } from "../app/undo";
 
 export function GoalsPage({
   locale,
@@ -667,14 +667,18 @@ export function AreaRoadmap({
     return () => cancelAnimationFrame(frame);
   }, [targetGoalId, projects, showGoalCalendar]);
   const toggle = async (goal: Project) => {
-    if (
-      goal.completed &&
-      !(await confirmAction({
-        message: tx(locale, "reopenGoalConfirm"),
-        confirmLabel: tx(locale, "reopen"),
-      }))
-    )
+    if (goal.completed) {
+      await runWithUndo(locale, tx(locale, "goalReopenedToast"), async () => {
+        await db.projects.update(goal.id, {
+          completed: false,
+          completedAt: undefined,
+          progressOverride: goal.progressBeforeCompletion ?? 0,
+          progressBeforeCompletion: undefined,
+        });
+        return () => db.projects.put(goal);
+      });
       return;
+    }
     await db.projects.update(goal.id, {
       completed: !goal.completed,
       completedAt: !goal.completed ? new Date().toISOString() : undefined,
