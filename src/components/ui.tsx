@@ -1,5 +1,6 @@
 import type React from "react";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CalendarDays,
   Check,
@@ -467,7 +468,9 @@ export function Modal({
       if (opener?.isConnected) opener.focus();
     };
   }, [headingId, opener]);
-  return (
+  // Rendered at the document root so no animated or transformed ancestor can
+  // trap the fixed overlay inside its own box.
+  return createPortal(
     <div
       className="modal-backdrop"
       role="presentation"
@@ -476,7 +479,8 @@ export function Modal({
       <section className="modal" role={role} aria-modal="true" ref={ref} tabIndex={-1}>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export function ThemeButton({

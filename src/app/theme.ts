@@ -8,6 +8,10 @@ export function useProfileTheme(profile: Profile | null | undefined) {
   const accent = profile?.accent;
   const background = profile?.background;
   const locale = profile?.language;
+  const animations = profile?.animationsEnabled !== false;
+  useEffect(() => {
+    document.documentElement.dataset.motion = animations ? "on" : "off";
+  }, [animations]);
   useEffect(() => {
     if (!themeSetting || !accent || !locale) return;
     const theme =
@@ -34,4 +38,10 @@ export function useProfileTheme(profile: Profile | null | undefined) {
     rootStyle.setProperty("--shadow", palette.shadow);
     document.documentElement.lang = locale;
   }, [themeSetting, accent, background, locale]);
+}
+
+/** Animations are on unless the user turned them off or the OS asks for reduced motion. */
+export function motionEnabled(profile: Pick<Profile, "animationsEnabled"> | undefined) {
+  if (profile?.animationsEnabled === false) return false;
+  return !matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

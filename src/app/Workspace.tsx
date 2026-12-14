@@ -1,5 +1,6 @@
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { BarChart3, Flame, House, Settings, Target, WalletCards } from "lucide-react";
 import { db } from "../db";
@@ -25,6 +26,7 @@ import {
   type SyncViewState,
 } from "../supabase";
 import { syncLabel } from "./format";
+import { motionEnabled } from "./theme";
 import {
   CASH_OPENING_BALANCE_MINOR,
   DIGITAL_OPENING_BALANCE_MINOR,
@@ -195,7 +197,17 @@ export function Workspace({
       void syncPushSubscriptionSettings(locale).catch(() => undefined);
   }, [profile.notificationsEnabled, locale]);
   const go = (next: Tab) => {
-    setTab(next);
+    if (next === tab) return;
+    const update = () => {
+      setTab(next);
+      window.scrollTo({ top: 0 });
+    };
+    // Cross-fade between pages where the browser supports view transitions.
+    const transition = (
+      document as Document & { startViewTransition?: (callback: () => void) => unknown }
+    ).startViewTransition;
+    if (transition && motionEnabled(profile)) transition.call(document, () => flushSync(update));
+    else update();
   };
   return (
     <div className="app-shell compact-ui">
@@ -251,6 +263,7 @@ export function Workspace({
       </button>
       <main className="workspace">
         <Suspense fallback={<div className="loading" aria-busy="true" />}>
+        <div className="page-view" key={tab}>
         {tab === "today" && (
           <Today
             profile={profile}
@@ -328,6 +341,7 @@ export function Workspace({
             </button>
           </>
         )}
+        </div>
         </Suspense>
       </main>
       <nav className="bottom-nav">
