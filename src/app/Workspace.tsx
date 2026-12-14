@@ -17,6 +17,7 @@ import {
 } from "../domain";
 import { habitBestStreak } from "../habitAnalytics";
 import { sendDueGoalReminders } from "../goalNotifications";
+import { syncPushSubscriptionSettings } from "../pushNotifications";
 import {
   signOut,
   supabaseConfigured,
@@ -164,7 +165,9 @@ export function Workspace({
     profile.financeOpeningBalanceRevision,
   ]);
   useEffect(() => {
-    if (!profile.notificationsEnabled) return;
+    // With Supabase the server sends push reminders; the in-page fallback is
+    // only for local mode, so reminders are never duplicated.
+    if (!profile.notificationsEnabled || supabaseConfigured) return;
     const checkReminders = () => {
       if (document.visibilityState === "visible")
         void sendDueGoalReminders(projects, locale).catch(() => undefined);
@@ -186,6 +189,11 @@ export function Workspace({
     { tab: "finance", icon: <WalletCards />, label: "finance" },
     { tab: "progress", icon: <BarChart3 />, label: "progress" },
   ];
+  useEffect(() => {
+    // Keep this device's subscription in the current language and time zone.
+    if (profile.notificationsEnabled && supabaseConfigured)
+      void syncPushSubscriptionSettings(locale).catch(() => undefined);
+  }, [profile.notificationsEnabled, locale]);
   const go = (next: Tab) => {
     setTab(next);
   };

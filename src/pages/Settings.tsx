@@ -8,6 +8,7 @@ import {
   Palette,
   Settings,
   Share2,
+  Sparkles,
   Sun,
   Volume2,
 } from "lucide-react";
@@ -18,7 +19,9 @@ import {
   disableGoalPushNotifications,
   enableGoalPushNotifications,
   sendTestGoalPush,
+  syncPushSubscriptionSettings,
 } from "../pushNotifications";
+import { NotificationPrefsControls } from "../components/NotificationPrefsControls";
 import {
   type Locale,
   exportData,
@@ -84,9 +87,11 @@ export function SettingsPage({ profile }: { profile: Profile }) {
           <select
             aria-label={tx(locale, "language")}
             value={locale}
-            onChange={(event) =>
-              void updateProfile({ language: event.target.value as Locale })
-            }
+            onChange={(event) => {
+              const language = event.target.value as Locale;
+              void updateProfile({ language });
+              void syncPushSubscriptionSettings(language).catch(() => undefined);
+            }}
           >
             <option value="es">Español</option>
             <option value="en">English</option>
@@ -131,6 +136,12 @@ export function SettingsPage({ profile }: { profile: Profile }) {
             <small role="status">{tx(locale, "notificationUnconfigured")}</small>
           )}
           {profile.notificationsEnabled && notificationStatus === "granted" && (
+            <>
+              <small>{tx(locale, "notificationsWhereHelp")}</small>
+              <NotificationPrefsControls profile={profile} />
+            </>
+          )}
+          {profile.notificationsEnabled && notificationStatus === "granted" && (
             <button
               type="button"
               className="ghost fit"
@@ -151,6 +162,29 @@ export function SettingsPage({ profile }: { profile: Profile }) {
           {pushTestStatus === "failed" && (
             <small role="alert">{tx(locale, "testNotificationFailed")}</small>
           )}
+        </section>
+        <section className="panel">
+          <Sparkles />
+          <h2>{tx(locale, "experience")}</h2>
+          <label className="toggle-line">
+            <input
+              type="checkbox"
+              checked={profile.hapticsEnabled !== false}
+              onChange={(event) => void updateProfile({ hapticsEnabled: event.target.checked })}
+            />
+            {tx(locale, "hapticsToggle")}
+          </label>
+          <label className="toggle-line">
+            <input
+              type="checkbox"
+              checked={profile.animationsEnabled !== false}
+              onChange={(event) => void updateProfile({ animationsEnabled: event.target.checked })}
+            />
+            <span>
+              {tx(locale, "animationsToggle")}
+              <small>{tx(locale, "animationsHelp")}</small>
+            </span>
+          </label>
         </section>
         <section className="panel">
           <Download />

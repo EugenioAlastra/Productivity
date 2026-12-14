@@ -66,3 +66,22 @@ export async function sendTestGoalPush() {
   if (!response.ok) throw new Error(`push-test-${response.status}`);
   return response.json() as Promise<{ sent: number }>;
 }
+
+/** Keeps this device's subscription in the language and time zone in use. */
+export async function syncPushSubscriptionSettings(locale: "es" | "en") {
+  if (!pushNotificationsSupported() || !supabase) return;
+  const ownerId = currentSyncState().session?.user.id;
+  if (!ownerId) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  await supabase
+    .from("push_subscriptions")
+    .update({
+      locale,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Argentina/Buenos_Aires",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("owner_id", ownerId)
+    .eq("endpoint", subscription.endpoint);
+}
