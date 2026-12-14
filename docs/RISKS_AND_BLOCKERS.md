@@ -11,7 +11,7 @@
 | Fórmula de gamificación no validada | Configurable, determinista y marcada provisional |
 | Offline y conflictos | Cola local; nunca borrar cambios silenciosamente |
 | Registro público Supabase habilitado | Deshabilitar `Allow new users to sign up` antes de usar datos reales |
-| Auditoría npm | Producción reporta 2 vulnerabilidades altas transitivas en React Router; `npm audit fix` no ofrece corrección no disruptiva. No usar RSC/Actions y actualizar al publicarse una versión corregida |
+| Auditoría npm | 13/12/2026: producción sin vulnerabilidades. Se retiró React Router (no se usaba) y `@vercel/node` (sólo aportaba tipos, reemplazados por `api/_http.ts`). Quedan 4 moderadas sólo de compilación dentro de `workbox-build` (glob/minimatch) sin corrección publicada; no se ejecutan en el navegador ni en las funciones |
 | Alcance muy grande | Recorrido vertical antes de ampliar módulos |
 
 ## Bloqueos actuales

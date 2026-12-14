@@ -1,13 +1,14 @@
 import { createClient, type Session } from "@supabase/supabase-js";
-import { db, switchLocalDatabase, SYNC_ENTITY_TABLES, withoutSyncHooks } from "./db";
 import {
-  migrationKey,
-  remoteRecordId,
-  resolveLastWriteWins,
-  type LocalSyncRecord,
-  type SyncRecord,
-  type SyncStatus,
-} from "./sync";
+  db,
+  isLocallyDirty,
+  switchLocalDatabase,
+  SYNC_ENTITY_TABLES,
+  withoutSyncHooks,
+} from "./db";
+import { migrationKey, type SyncStatus } from "./sync";
+import { countPending, pullRemote, pushPending, type RemoteStore } from "./syncEngine";
+import { createSupabaseRemoteStore } from "./supabaseRemote";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
@@ -31,12 +32,13 @@ let state: SyncViewState = {
   session: null,
   initialized: false,
   hydrated: false,
-  storageScope: "signed-out",
+  storageScope: db.name,
 };
 let running: Promise<void> | undefined;
 let periodic: ReturnType<typeof setInterval> | undefined;
 let realtimeCleanup: (() => void) | undefined;
 let initializedOnce = false;
+let remoteAdapter: RemoteStore | undefined;
 
 export function currentSyncState() {
   return state;
@@ -51,7 +53,14 @@ export async function initializeSync() {
   if (initializedOnce) return;
   initializedOnce = true;
   if (!supabase) {
-    publish({ status: "error", message: "Supabase no está configurado." });
+    // Local-only mode is valid: keep data in the signed-out base, no error.
+    const storageScope = await switchLocalDatabase(undefined);
+    publish({
+      status: navigator.onLine ? "synced" : "offline",
+      initialized: true,
+      hydrated: true,
+      storageScope,
+    });
     return;
   }
   const { data } = await supabase.auth.getSession();
@@ -87,7 +96,7 @@ export async function initializeSync() {
 }
 
 export async function signIn(email: string, password: string) {
-  if (!supabase) throw new Error("Supabase no está configurado");
+  if (!supabase) throw new Error("Supabase is not configured");
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;
 }
@@ -112,16 +121,18 @@ async function synchronizeNow() {
   }
   if (!supabase || !state.session) return;
   publish({ status: "syncing", message: undefined });
+  const ownerId = state.session.user.id;
+  const remote = (remoteAdapter ??= createSupabaseRemoteStore(supabase));
   try {
-    const joiningExistingRemote = await migrateLocalOnce(state.session.user.id);
-    await pullRemote(state.session.user.id);
+    const joiningExistingRemote = await migrateLocalOnce(ownerId, remote);
+    await pullRemote(db, remote, ownerId);
     if (joiningExistingRemote) await removeUntrackedLocalRecords();
-    await pushPending(state.session.user.id);
-    await pullRemote(state.session.user.id);
-    const pending = await db.syncRecords.where("syncStatus").equals("pending").count();
+    await pushPending(db, remote, ownerId);
+    await pullRemote(db, remote, ownerId);
+    const pending = await countPending(db);
     publish({ status: pending ? "pending" : "synced", pending, hydrated: true });
   } catch (error) {
-    const pending = await db.syncRecords.where("syncStatus").equals("pending").count();
+    const pending = await countPending(db);
     publish({
       status: "error",
       pending,
@@ -130,7 +141,7 @@ async function synchronizeNow() {
   }
 }
 
-async function migrateLocalOnce(ownerId: string) {
+async function migrateLocalOnce(ownerId: string, remote: RemoteStore) {
   const key = migrationKey(ownerId, 8);
   const { data, error } = await supabase!
     .from("productivity_migrations")
@@ -158,7 +169,7 @@ async function migrateLocalOnce(ownerId: string) {
         });
     }
   }
-  await pushPending(ownerId);
+  await pushPending(db, remote, ownerId);
   const { error: migrationError } = await supabase!
     .from("productivity_migrations")
     .insert({ owner_id: ownerId, migration_key: key });
@@ -173,79 +184,12 @@ async function removeUntrackedLocalRecords() {
       const records = await table.toArray();
       for (const record of records) {
         const key = `${entityType}:${String(record.id)}`;
-        if (!(await db.syncRecords.get(key))) await table.delete(record.id);
+        // A record whose sync entry is still being queued is a fresh local edit.
+        if (!isLocallyDirty(key) && !(await db.syncRecords.get(key)))
+          await table.delete(record.id);
       }
     }
   });
-}
-
-async function pushPending(ownerId: string) {
-  const pending = await db.syncRecords
-    .where("syncStatus")
-    .equals("pending")
-    .filter((record) => !record.ownerId || record.ownerId === ownerId)
-    .toArray();
-  if (!pending.length) return;
-  const rows = pending.map((record) => ({
-    owner_id: ownerId,
-    entity_type: record.entityType,
-    id: remoteRecordId(record.entityType, record.id),
-    payload: record.payload,
-    created_at: record.createdAt,
-    updated_at: record.updatedAt,
-    deleted_at: record.deletedAt ?? null,
-  }));
-  const { error } = await supabase!
-    .from("productivity_records")
-    .upsert(rows, { onConflict: "owner_id,entity_type,id" });
-  if (error) throw error;
-  await db.syncRecords.bulkPut(
-    pending.map((record) => ({
-      ...record,
-      ownerId,
-      syncStatus: "synced" as const,
-    })),
-  );
-}
-
-async function pullRemote(ownerId: string) {
-  const { data, error } = await supabase!
-    .from("productivity_records")
-    .select("*")
-    .eq("owner_id", ownerId);
-  if (error) throw error;
-  for (const row of data ?? []) {
-    const remote: LocalSyncRecord = {
-      key: `${row.entity_type}:${String(row.payload?.id ?? row.id)}`,
-      entityType: row.entity_type,
-      id: String(row.payload?.id ?? row.id),
-      ownerId: row.owner_id,
-      payload: row.payload,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      deletedAt: row.deleted_at ?? undefined,
-      syncStatus: "synced",
-    };
-    const local = await db.syncRecords.get(remote.key);
-    const winner = local
-      ? resolveLastWriteWins(
-          local as SyncRecord,
-          remote as SyncRecord,
-        )
-      : remote;
-    if (winner !== remote && local) continue;
-    await applyRemote(remote);
-  }
-}
-
-async function applyRemote(record: LocalSyncRecord) {
-  if (!SYNC_ENTITY_TABLES.includes(record.entityType as never)) return;
-  await withoutSyncHooks(async () => {
-    const table = db.table(record.entityType);
-    if (record.deletedAt) await table.delete(record.id);
-    else await table.put(record.payload);
-  });
-  await db.syncRecords.put(record);
 }
 
 function subscribeRealtime() {
@@ -255,7 +199,12 @@ function subscribeRealtime() {
     .channel("productivity-private-sync")
     .on(
       "postgres_changes",
-      { event: "*", schema: "public", table: "productivity_records" },
+      {
+        event: "*",
+        schema: "public",
+        table: "productivity_records",
+        filter: `owner_id=eq.${state.session.user.id}`,
+      },
       () => void synchronize(),
     )
     .subscribe();

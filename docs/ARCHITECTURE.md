@@ -24,3 +24,19 @@ Interpretar, sugerir y aplicar son casos de uso distintos. Un resultado importad
 ## Estrategia de salida
 
 El dominio no depende de React, Dexie, Capacitor ni proveedores. Persistencia y voz pueden sustituirse sin reescribir las reglas centrales. Las tablas retiradas permanecen aisladas en persistencia.
+
+## Organización del frontend (13/12/2026, ADR-040)
+
+| Carpeta | Contenido |
+|---|---|
+| `src/App.tsx` | Raíz: sesión, perfil y onboarding |
+| `src/app/` | `Workspace` (navegación y diálogos), constantes y utilidades compartidas (`shared.ts`), formato (`format.ts`) |
+| `src/pages/` | Una página por pestaña (`Today`, `Goals`, `Habits`, `Finance`, `Progress`, `Settings`), más `Login` y `Onboarding` |
+| `src/components/` | UI reutilizable (`ui.tsx`), gráficos (`charts.tsx`) y diálogos (`planningDialogs.tsx`, `financeDialogs.tsx`) |
+| `src/i18n/copy.ts` | Textos ES/EN y `tx` |
+| `src/*.ts` | Dominio, persistencia y sincronización sin UI |
+
+Today se carga con el bundle inicial; el resto de páginas se cargan bajo demanda
+(`React.lazy`). Las librerías se agrupan en chunks estables (`vendor-react`,
+`vendor-supabase`, `vendor-dexie`). El service worker precachea todos los
+chunks, por lo que la navegación sigue funcionando sin conexión.

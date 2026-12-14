@@ -350,7 +350,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(80);
+  ).toBe(90);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -560,6 +560,10 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
   const habits = page.locator(".today-habits");
   const finance = page.locator(".finance-summary");
   const overall = page.locator(".overall-summary");
+  // Wait for the wheel with the onboarded area, not the empty placeholder.
+  await expect(
+    overall.getByRole("img", { name: /Estudios|Studies/ }),
+  ).toBeVisible();
   const [habitsBox, financeBox, overallBox, wheelBox] = await Promise.all([
     habits.boundingBox(),
     finance.boundingBox(),
@@ -766,8 +770,11 @@ test("un perfil nuevo contaminado puede confirmar el inicio en cero", async ({
 
   await page.reload();
   await expect(page.getByText(/Saldos heredados|Inherited balances/)).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await page
+    .getByRole("button", { name: /Empezar en cero|Start at zero/ })
+    .click();
+  await page
+    .getByRole("alertdialog")
     .getByRole("button", { name: /Empezar en cero|Start at zero/ })
     .click();
   await expect(page.getByText(/Saldos heredados|Inherited balances/)).toHaveCount(0);
@@ -870,9 +877,12 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
     .click();
   await expect(expenseChart.getByRole("button", { name: /Fixed.*40%|Fijo.*40%/ })).toBeVisible();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await movements
     .locator(".transaction-row", { hasText: "300" })
+    .getByRole("button", { name: /Delete|Eliminar/ })
+    .click();
+  await page
+    .getByRole("alertdialog")
     .getByRole("button", { name: /Delete|Eliminar/ })
     .click();
   await expect(expenseChart.getByRole("button", { name: /Ant expense|Gasto hormiga/ })).toHaveCount(0);
@@ -1175,6 +1185,7 @@ test("Goals abre un calendario global y clasifica los objetivos del día por ár
 test("Goals ubica cada objetivo únicamente por su fecha trimestral", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-08-15T12:00:00"));
   await onboard(page);
   await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
   await page.locator(".area-card", { hasText: "Estudios" }).click();
@@ -1550,6 +1561,8 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   isMobile,
 }) => {
   test.skip(!isMobile, "Comportamiento exclusivo del layout móvil");
+  // A mid-year date keeps the selected quarter and month away from the strip edges.
+  await page.clock.setFixedTime(new Date("2026-08-15T12:00:00"));
   await onboard(page);
 
   const settingsBox = await page.locator(".mobile-settings-button").boundingBox();
@@ -1579,6 +1592,7 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   const expectCentered = async (stripSelector: string) => {
     const strip = page.locator(stripSelector);
     const selected = strip.locator('[aria-current="date"]');
+    await expect(selected).toBeVisible();
     const [stripBox, selectedBox] = await Promise.all([
       strip.boundingBox(),
       selected.boundingBox(),
@@ -1603,15 +1617,53 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   await page.getByRole("button", { name: /Habits|Hábitos/ }).last().click();
   const history = page.locator(".habit-history-scroll");
   const todayLabel = history.locator(".habit-history-date:not(.future)").last();
-  const [historyBox, todayBox] = await Promise.all([
-    history.boundingBox(),
-    todayLabel.boundingBox(),
-  ]);
-  expect(historyBox).not.toBeNull();
-  expect(todayBox).not.toBeNull();
-  expect(
-    Math.abs(
-      todayBox!.x + todayBox!.width / 2 - (historyBox!.x + historyBox!.width / 2),
-    ),
-  ).toBeLessThan(30);
+  await expect
+    .poll(async () => {
+      const [historyBox, todayBox] = await Promise.all([
+        history.boundingBox(),
+        todayLabel.boundingBox(),
+      ]);
+      if (!historyBox || !todayBox) return Number.POSITIVE_INFINITY;
+      return Math.abs(
+        todayBox.x + todayBox.width / 2 - (historyBox.x + historyBox.width / 2),
+      );
+    })
+    .toBeLessThan(30);
+});
+
+test("los diálogos se cierran con Escape, conservan el foco y confirman dentro de la app", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
+  const addArea = page.getByRole("button", { name: /Add area|Añadir área/ });
+  await addArea.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-labelledby", /.+/);
+  await expect
+    .poll(() => dialog.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true);
+  for (let index = 0; index < 12; index++) await page.keyboard.press("Tab");
+  await expect
+    .poll(() => dialog.evaluate((node) => node.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(addArea).toBeFocused();
+
+  await page.locator(".area-card", { hasText: "Estudios" }).click();
+  await page.getByRole("button", { name: /Edit area|Editar área/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Archive|Archivar/ }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole("button", { name: /Cancel|Cancelar/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Cancelling kept the area.
+  await page.getByRole("button", { name: /All areas|Todas las áreas/ }).click();
+  await expect(page.locator(".area-card", { hasText: "Estudios" })).toBeVisible();
 });

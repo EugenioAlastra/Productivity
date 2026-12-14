@@ -51,12 +51,63 @@ export const SYNC_ENTITY_TABLES = [
   "usdInvestments",
 ] as const;
 
-let suppressSyncHooks = false;
-export function withoutSyncHooks<T>(operation: () => Promise<T>) {
-  suppressSyncHooks = true;
-  return operation().finally(() => {
-    suppressSyncHooks = false;
-  });
+export interface SyncMeta {
+  key: string;
+  value: string;
+}
+
+/**
+ * Writes that come from the server must not be queued again. Instead of a
+ * global flag (which also swallowed user edits made while a pull was being
+ * applied), the remote write runs inside its own transaction and only hooks
+ * fired by that transaction are skipped.
+ */
+const REMOTE_APPLY = Symbol("remote-apply");
+type TaggedTransaction = { [REMOTE_APPLY]?: boolean };
+
+function isRemoteApply(transaction: unknown) {
+  return Boolean((transaction as TaggedTransaction | undefined)?.[REMOTE_APPLY]);
+}
+
+export function withoutSyncHooks<T>(
+  operation: () => Promise<T>,
+  database: ProductivityDatabase = db,
+) {
+  return database.transaction(
+    "rw",
+    [...SYNC_ENTITY_TABLES, "syncRecords", "syncMeta"],
+    (transaction) => {
+      (transaction as unknown as TaggedTransaction)[REMOTE_APPLY] = true;
+      return operation();
+    },
+  );
+}
+
+/**
+ * Keys edited locally whose pending sync record has not been written yet
+ * (queueSyncRecord is deferred). The sync engine treats them as pending so a
+ * pull never overwrites an edit that is still being queued.
+ */
+const locallyDirtyKeys = new Map<string, number>();
+export function isLocallyDirty(key: string) {
+  return (locallyDirtyKeys.get(key) ?? 0) > 0;
+}
+let idleWaiters: (() => void)[] = [];
+function markDirty(key: string, delta: 1 | -1) {
+  const next = (locallyDirtyKeys.get(key) ?? 0) + delta;
+  if (next > 0) locallyDirtyKeys.set(key, next);
+  else locallyDirtyKeys.delete(key);
+  if (!locallyDirtyKeys.size) {
+    const waiters = idleWaiters;
+    idleWaiters = [];
+    waiters.forEach((resolve) => resolve());
+  }
+}
+
+/** Resolves once every deferred sync-queue write has been persisted. */
+export function syncQueueIdle() {
+  if (!locallyDirtyKeys.size) return Promise.resolve();
+  return new Promise<void>((resolve) => idleWaiters.push(resolve));
 }
 
 export class ProductivityDatabase extends Dexie {
@@ -86,6 +137,7 @@ export class ProductivityDatabase extends Dexie {
   syncRecords!: EntityTable<LocalSyncRecord, "key">;
   usdHoldings!: EntityTable<UsdHoldings, "id">;
   usdInvestments!: EntityTable<UsdInvestment, "id">;
+  syncMeta!: EntityTable<SyncMeta, "key">;
 
   constructor(databaseName = "productivity-local") {
     super(databaseName);
@@ -264,41 +316,45 @@ export class ProductivityDatabase extends Dexie {
       usdHoldings: "id, updatedAt",
       usdInvestments: "id, name, category, updatedDate, createdAt",
     });
+    this.version(9).stores({ syncMeta: "key" });
     this.installSyncHooks();
   }
 
   private installSyncHooks() {
     for (const tableName of SYNC_ENTITY_TABLES) {
       const table = this.table(tableName);
-      table.hook("creating", (id, object) => {
-        if (!suppressSyncHooks)
-          queueSyncRecord(tableName, String(id ?? object.id), object);
+      table.hook("creating", (id, object, transaction) => {
+        if (!isRemoteApply(transaction))
+          queueSyncRecord(this, tableName, String(id ?? object.id), object);
       });
-      table.hook("updating", (changes, id, object) => {
-        if (!suppressSyncHooks)
-          queueSyncRecord(tableName, String(id), { ...object, ...changes });
+      table.hook("updating", (changes, id, object, transaction) => {
+        if (!isRemoteApply(transaction))
+          queueSyncRecord(this, tableName, String(id), { ...object, ...changes });
       });
-      table.hook("deleting", (id, object) => {
-        if (!suppressSyncHooks)
-          queueSyncRecord(tableName, String(id), object, true);
+      table.hook("deleting", (id, object, transaction) => {
+        if (!isRemoteApply(transaction))
+          queueSyncRecord(this, tableName, String(id), object, true);
       });
     }
   }
 }
 
 function queueSyncRecord(
+  database: ProductivityDatabase,
   entityType: string,
   id: string,
   payload: unknown,
   deleted = false,
 ) {
   const timestamp = new Date().toISOString();
+  const key = `${entityType}:${id}`;
+  markDirty(key, 1);
   setTimeout(() => {
-    void db.syncRecords
-      .get(`${entityType}:${id}`)
+    void database.syncRecords
+      .get(key)
       .then((existing) =>
-        db.syncRecords.put({
-          key: `${entityType}:${id}`,
+        database.syncRecords.put({
+          key,
           entityType,
           id,
           ownerId: existing?.ownerId ?? "",
@@ -309,7 +365,11 @@ function queueSyncRecord(
           syncStatus: "pending",
         }),
       )
-      .then(() => window.dispatchEvent(new Event("productivity:sync-request")));
+      .finally(() => markDirty(key, -1))
+      .then(() => {
+        if (typeof window !== "undefined")
+          window.dispatchEvent(new Event("productivity:sync-request"));
+      });
   }, 0);
 }
 
@@ -318,7 +378,8 @@ function quarterForDate(value: string) {
   return `${date.getFullYear()}-Q${Math.floor(date.getMonth() / 3) + 1}`;
 }
 
-export let db = new ProductivityDatabase();
+// Never open the historic shared base `productivity-local` (ADR-033).
+export let db = new ProductivityDatabase(localDatabaseName());
 
 export function localDatabaseName(scope?: string) {
   return scope

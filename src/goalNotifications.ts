@@ -1,3 +1,4 @@
+import { tx, txf } from "./i18n/copy";
 import { localDate, type Project } from "./domain";
 
 export const GOAL_REMINDER_OFFSETS = [7, 3, 0] as const;
@@ -62,14 +63,13 @@ export async function sendDueGoalReminders(
     const storageKey = `${STORAGE_PREFIX}${reminder.key}`;
     if (localStorage.getItem(storageKey)) continue;
     const body = reminder.daysRemaining === 0
-      ? locale === "es"
-        ? `El objetivo “${reminder.goalName}” vence hoy.`
-        : `The goal “${reminder.goalName}” is due today.`
-      : locale === "es"
-        ? `Faltan ${reminder.daysRemaining} días para “${reminder.goalName}”.`
-        : `${reminder.daysRemaining} days left for “${reminder.goalName}”.`;
+      ? txf(locale, "goalDueToday", { name: reminder.goalName })
+      : txf(locale, "goalDaysLeft", {
+          days: reminder.daysRemaining,
+          name: reminder.goalName,
+        });
     await registration.showNotification(
-      locale === "es" ? "Recordatorio de objetivo" : "Goal reminder",
+      tx(locale, "goalReminderTitle"),
       {
         body,
         icon: "/assets/pwa-192-v3.png",

@@ -1,5 +1,47 @@
 # Plan de implementación
 
+Recordatorios 13/12/2026: el cron diario (09:00 UTC = 06:00 Argentina, R-083)
+consulta sólo los objetivos de usuarios con suscripción activa, pagina la
+lectura, tolera zonas horarias inválidas y deja de insistir con una suscripción
+descartada (404/410). Las reglas viven en `api/_reminders.ts` con 5 pruebas.
+
+Pruebas 13/12/2026: 109 unitarias. Se agregan pruebas de componentes con
+Testing Library (Modal, ConfirmHost), del adaptador de Supabase extraído a
+`src/supabaseRemote.ts` (paginación, cursor, compatibilidad) y del motor de
+sincronización; Playwright queda fijado a la versión del navegador.
+
+Accesibilidad 13/12/2026: diálogos con Escape, contención y retorno de foco;
+confirmaciones propias (`alertdialog`) en lugar de `window.confirm`; gráficos
+con valores en su nombre accesible (ADR-041).
+
+i18n 13/12/2026: login, carga, cierre de sesión, onboarding, notificaciones
+locales, compartir, error de sincronización y etiquetas trimestrales pasan a
+claves ES/EN (`tx`/`txf`). El login usa el idioma del navegador. Una prueba
+verifica paridad de claves y de marcadores entre idiomas.
+
+Rendimiento 13/12/2026: precache del service worker reducido de 5,1 MB a
+875 kB. Se retiraron 10 iconos obsoletos, los originales de marca se movieron a
+`docs/brand/` y los iconos de instalación de 512 px dejaron de precachearse
+(el navegador los descarga al instalar).
+
+Refactor 13/12/2026: `src/App.tsx` (5.450 líneas) dividido en `app/`, `pages/`,
+`components/` e `i18n/` sin cambios de comportamiento; páginas con carga
+diferida y chunks de proveedor. Código propio inicial ~86 kB (ADR-040).
+
+Mantenimiento 13/12/2026: dependencias actualizadas. `npm audit --omit=dev`
+sin vulnerabilidades; React Router retirado por no usarse; `@vercel/node`
+sustituido por tipos locales; Vitest 5, vite-plugin-pwa 2 y Playwright fijado
+al navegador instalado. `api/` pasa a estar cubierto por `npm run typecheck`.
+
+Mejora 13/12/2026: IMPLEMENTADA LOCALMENTE la sincronización robusta (ADR-039).
+Las ediciones hechas durante una subida quedan pendientes en lugar de perderse,
+las descargas se aplican en una transacción sin suspender la cola, se paginan y
+pasan a ser incrementales con `server_updated_at` cuando se ejecute
+`docs/backend/supabase-v3-server-cursor.sql`. El modo local sin Supabase usa la
+base `productivity-signed-out`. La suite E2E vuelve a quedar completa en verde:
+las 15 fallas previas se debían al nombre de base, al error de sincronización en
+modo local y a pruebas dependientes de la fecha actual.
+
 Mejora 04/10/2026: VERIFICADA Y DESPLEGADA la continuidad del progreso entre
 trimestres. La rueda hereda el cierre anterior, descuenta proporcionalmente cada
 objetivo una vez vencido y permite recuperar el valor al completar objetivos
@@ -78,6 +120,7 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 | R14 | Orientación, avance diario y navegación desde calendarios | VERIFICADO Y DESPLEGADO |
 | R15 | Mejor racha histórica en Today y Habits | VERIFICADO Y DESPLEGADO |
 | R16 | Progreso acumulado y recuperable entre trimestres | VERIFICADO Y DESPLEGADO |
+| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | VERIFICADO LOCALMENTE (lint, typecheck, 114 unitarias, 50 E2E, build); despliegue y migración SQL pendientes |
 
 ## Bloque R6/R7
 
