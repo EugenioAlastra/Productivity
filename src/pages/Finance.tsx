@@ -168,6 +168,12 @@ export function FinancePage({
         investments={investments}
         onInvestment={onInvestment}
       />
+      <FinanceReports
+        locale={locale}
+        currency={currency}
+        endMonth={periodKey}
+        transactions={items}
+      />
       <section className="panel transaction-section">
         <h2>{tx(locale, "movements")}</h2>
         {periodItems.length ? (
@@ -247,12 +253,6 @@ export function FinancePage({
           <Empty text={tx(locale, "noMovements")} />
         )}
       </section>
-      <FinanceReports
-        locale={locale}
-        currency={currency}
-        endMonth={periodKey}
-        transactions={items}
-      />
     </>
   );
 }

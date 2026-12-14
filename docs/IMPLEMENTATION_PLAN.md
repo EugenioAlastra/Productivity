@@ -364,3 +364,5 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - Respaldo completo e importación con propuesta previa (ADR-045).
 - Deshacer en lugar de confirmar (ADR-046) y fluidez con movimiento reducido
   respetado (ADR-047).
+- R-109: análisis de gastos arriba de Movimientos y cambio de sección
+  deslizante con menú fijo (ADR-047, revisión).

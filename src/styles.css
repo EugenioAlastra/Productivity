@@ -969,14 +969,6 @@ html { font-size: 15px }
 .modal > .import-proposal, .modal > .confirm-dialog { display: grid; gap: .8rem; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"]) .page-view { animation: page-in .32s cubic-bezier(.2,.8,.2,1) backwards; }
-  :root:not([data-motion="off"]) .page-view .panel,
-  :root:not([data-motion="off"]) .page-view .next-up,
-  :root:not([data-motion="off"]) .page-view .area-card { animation: rise-in .42s cubic-bezier(.2,.8,.2,1) backwards; }
-  :root:not([data-motion="off"]) .page-view :is(.panel, .area-card):nth-child(2) { animation-delay: .04s; }
-  :root:not([data-motion="off"]) .page-view :is(.panel, .area-card):nth-child(3) { animation-delay: .08s; }
-  :root:not([data-motion="off"]) .page-view :is(.panel, .area-card):nth-child(4) { animation-delay: .12s; }
-  :root:not([data-motion="off"]) .page-view :is(.panel, .area-card):nth-child(n+5) { animation-delay: .16s; }
   :root:not([data-motion="off"]) .modal-backdrop { animation: fade-in .2s ease backwards; }
   :root:not([data-motion="off"]) .modal { animation: dialog-in .28s cubic-bezier(.2,.9,.25,1.05) backwards; }
   :root:not([data-motion="off"]) .habit-quick .check-button { transition: background .2s ease, border-color .2s ease, transform .2s ease; }
@@ -987,9 +979,6 @@ html { scroll-behavior: smooth; }
   :root:not([data-motion="off"]) .bottom-nav button svg { transition: transform .25s cubic-bezier(.2,1.4,.4,1); }
   :root:not([data-motion="off"]) .bottom-nav button.active svg { transform: translateY(-2px) scale(1.08); }
   :root:not([data-motion="off"]) .metric-line i, :root:not([data-motion="off"]) .progress-bar i { transition: width .5s cubic-bezier(.2,.8,.2,1); }
-  :root:not([data-motion="off"]) .next-up-item { animation: rise-in .35s cubic-bezier(.2,.8,.2,1) backwards; }
-  ::view-transition-old(root) { animation: fade-out .16s ease backwards; }
-  ::view-transition-new(root) { animation: fade-in .24s ease backwards; }
 }
 @media (prefers-reduced-motion: no-preference) and (max-width: 900px) {
   :root:not([data-motion="off"]) .modal { animation-name: sheet-in; }
@@ -1003,3 +992,38 @@ html { scroll-behavior: smooth; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(40px); } }
 @keyframes check-pop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); } }
+
+/* ---- R24: cambio de sección deslizante ---- */
+/* Sólo el contenido se desliza: barra lateral y barra inferior quedan quietas. */
+:root.navigating .workspace { view-transition-name: page; }
+/* Navigation chrome keeps its own layer above the sliding content. */
+:root.navigating .bottom-nav { view-transition-name: bottom-nav; }
+:root.navigating .mobile-settings-button { view-transition-name: settings-button; }
+:root.navigating .sidebar { view-transition-name: sidebar; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(page) { animation-duration: .3s; }
+::view-transition-old(bottom-nav), ::view-transition-old(settings-button), ::view-transition-old(sidebar) { display: none; }
+::view-transition-new(bottom-nav), ::view-transition-new(settings-button), ::view-transition-new(sidebar) { animation: none; }
+::view-transition-group(bottom-nav), ::view-transition-group(settings-button), ::view-transition-group(sidebar) { animation: none; z-index: 2; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"])::view-transition-old(page) { animation: page-out-forward .16s cubic-bezier(.4,0,1,1) both; }
+  :root:not([data-motion="off"])::view-transition-new(page) { animation: page-in-forward .3s cubic-bezier(.2,.9,.3,1) both; }
+  :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-old(page) { animation-name: page-out-back; }
+  :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-new(page) { animation-name: page-in-back; }
+  /* Sin View Transitions: la página nueva entra deslizando desde su lado. */
+  @supports not (view-transition-name: page) {
+    :root:not([data-motion="off"]) .page-view { animation: page-in-forward .34s cubic-bezier(.16,1,.3,1) backwards; }
+    :root[data-nav-direction="back"]:not([data-motion="off"]) .page-view { animation-name: page-in-back; }
+  }
+  :root:not([data-motion="off"]) .bottom-nav-indicator { transition: transform .38s cubic-bezier(.3,1.25,.5,1); }
+}
+@keyframes page-out-forward { to { opacity: 0; transform: translateX(-24px); } }
+@keyframes page-in-forward { 0% { opacity: 0; transform: translateX(40px); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes page-out-back { to { opacity: 0; transform: translateX(24px); } }
+@keyframes page-in-back { 0% { opacity: 0; transform: translateX(-40px); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@media (max-width: 900px) {
+  .bottom-nav button.active { background: transparent; }
+  .bottom-nav button { position: relative; z-index: 1; }
+  .bottom-nav-indicator { position: absolute; z-index: 0; top: 8px; left: 18px; bottom: env(safe-area-inset-bottom); width: calc((100% - 36px) / 5); border-radius: 12px; background: color-mix(in srgb, var(--accent), transparent 88%); transform: translateX(calc(var(--active-index, 0) * 100%)); pointer-events: none; }
+}
+@media (min-width: 901px) { .bottom-nav-indicator { display: none; } }

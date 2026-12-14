@@ -52,25 +52,24 @@ import { Today } from "../pages/Today";
 
 // Today is the landing page; the other pages load on demand (all chunks are
 // still precached by the service worker, so they keep working offline).
-const GoalsPage = lazy(() =>
-  import("../pages/Goals").then((module) => ({ default: module.GoalsPage })),
-);
-const HabitsPage = lazy(() =>
-  import("../pages/Habits").then((module) => ({ default: module.HabitsPage })),
-);
+const loadGoals = () => import("../pages/Goals");
+const loadHabits = () => import("../pages/Habits");
+const loadFinance = () => import("../pages/Finance");
+const loadProgress = () => import("../pages/Progress");
+const loadSettings = () => import("../pages/Settings");
+const PAGE_LOADERS = [loadGoals, loadHabits, loadFinance, loadProgress, loadSettings];
+const GoalsPage = lazy(() => loadGoals().then((module) => ({ default: module.GoalsPage })));
+const HabitsPage = lazy(() => loadHabits().then((module) => ({ default: module.HabitsPage })));
 const FinancePage = lazy(() =>
-  import("../pages/Finance").then((module) => ({ default: module.FinancePage })),
+  loadFinance().then((module) => ({ default: module.FinancePage })),
 );
 const ProgressPage = lazy(() =>
-  import("../pages/Progress").then((module) => ({
-    default: module.ProgressPage,
-  })),
+  loadProgress().then((module) => ({ default: module.ProgressPage })),
 );
 const SettingsPage = lazy(() =>
-  import("../pages/Settings").then((module) => ({
-    default: module.SettingsPage,
-  })),
+  loadSettings().then((module) => ({ default: module.SettingsPage })),
 );
+const TAB_ORDER: Tab[] = ["today", "goals", "habits", "finance", "progress", "settings"];
 
 export function Workspace({
   profile,
@@ -198,17 +197,41 @@ export function Workspace({
   }, [profile.notificationsEnabled, locale]);
   const go = (next: Tab) => {
     if (next === tab) return;
+    // Slide toward the tab's side: forward to the right, back to the left.
+    const direction =
+      TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? "forward" : "back";
+    document.documentElement.dataset.navDirection = direction;
     const update = () => {
       setTab(next);
-      window.scrollTo({ top: 0 });
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     };
-    // Cross-fade between pages where the browser supports view transitions.
-    const transition = (
-      document as Document & { startViewTransition?: (callback: () => void) => unknown }
+    const start = (
+      document as Document & {
+        startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+      }
     ).startViewTransition;
-    if (transition && motionEnabled(profile)) transition.call(document, () => flushSync(update));
-    else update();
+    if (!start || !motionEnabled(profile)) {
+      update();
+      return;
+    }
+    // The content gets a transition name only while switching, so it never
+    // changes stacking or containment the rest of the time.
+    const root = document.documentElement;
+    root.classList.add("navigating");
+    const transition = start.call(document, () => flushSync(update));
+    void transition.finished.finally(() => root.classList.remove("navigating"));
   };
+  // Load the other pages in the background so switching never shows an empty frame.
+  useEffect(() => {
+    const preload = () => PAGE_LOADERS.forEach((load) => void load());
+    const idle = (window as Window & { requestIdleCallback?: (callback: () => void) => number })
+      .requestIdleCallback;
+    const handle = idle ? idle(preload) : window.setTimeout(preload, 1500);
+    return () => {
+      if (!idle) window.clearTimeout(handle);
+    };
+  }, []);
+  const activeIndex = nav.findIndex((item) => item.tab === tab);
   return (
     <div className="app-shell compact-ui">
       <aside className="sidebar">
@@ -344,7 +367,8 @@ export function Workspace({
         </div>
         </Suspense>
       </main>
-      <nav className="bottom-nav">
+      <nav className="bottom-nav" style={{ "--active-index": activeIndex } as React.CSSProperties}>
+        {activeIndex >= 0 && <span className="bottom-nav-indicator" aria-hidden="true" />}
         {nav.map((item) => (
           <button
             key={item.tab}

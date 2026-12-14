@@ -16,3 +16,15 @@ Aceptada — 14/12/2026.
   transformaciones activas y los diálogos se renderizan en un portal en
   `<body>`: un ancestro animado nunca atrapa la capa fija.
 - La vibración al completar un hábito es opcional (`hapticsEnabled`).
+
+## Revisión (R-109)
+
+El fundido entre secciones se percibía como un parpadeo. Se reemplaza por un
+deslizamiento direccional con la View Transitions API: la sección nueva entra
+desde el lado de la pestaña elegida (derecha si está más adelante en el menú,
+izquierda si está antes) y la anterior sale hacia el lado opuesto. El menú
+inferior, la barra lateral y el botón de configuración tienen su propio nombre
+de transición y no se animan, así que quedan fijos. Un indicador se desliza
+bajo la pestaña activa. Las páginas se precargan en segundo plano para que no
+aparezca el estado de carga al cambiar. Sin soporte de View Transitions se usa
+una animación CSS equivalente; con movimiento reducido no hay animación.
