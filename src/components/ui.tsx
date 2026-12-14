@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { db } from "../db";
 import {
-  type Area,
   type Habit,
   type Project,
   type Theme,
@@ -239,13 +238,11 @@ export function MonthSelector({
 }
 export function HabitQuick({
   habit,
-  area,
   project,
   date,
   done,
 }: {
   habit: Habit;
-  area: Area;
   project?: Project;
   date: string;
   done: boolean;
@@ -265,10 +262,7 @@ export function HabitQuick({
       <span className="check-button">{done && <Check />}</span>
       <span>
         <strong>{habit.name}</strong>
-        <small>
-          {area.name}
-          {project ? ` · ${project.name}` : ""}
-        </small>
+        {project && <small>{project.name}</small>}
       </span>
     </button>
   );

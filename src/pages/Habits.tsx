@@ -151,7 +151,6 @@ export function HabitsPage({
                   <div className="managed-row habit-managed-row" key={habit.id}>
                     <HabitQuick
                       habit={habit}
-                      area={{ ...area, name: localizedAreaName(area.name, locale) }}
                       project={projects.find(
                         (project) => project.id === habit.projectId,
                       )}

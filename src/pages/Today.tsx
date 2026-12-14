@@ -134,7 +134,6 @@ export function Today({
                   <HabitQuick
                     key={habit.id}
                     habit={habit}
-                    area={area}
                     project={projects.find(
                       (project) => project.id === habit.projectId,
                     )}
@@ -163,7 +162,6 @@ export function Today({
                       <HabitQuick
                         key={habit.id}
                         habit={habit}
-                        area={area}
                         project={projects.find(
                           (project) => project.id === habit.projectId,
                         )}

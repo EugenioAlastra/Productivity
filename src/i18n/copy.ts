@@ -84,7 +84,7 @@ export const copy = {
     habitCompliance: "Cumplimiento de hábitos",
     completedHabits: "Hábitos cumplidos",
     scheduledHabits: "Hábitos programados",
-    streak: "Streak",
+    streak: "Racha",
     bestStreak: "Mejor racha",
     personalFinance: "Finanzas personales locales",
     financeHelp:

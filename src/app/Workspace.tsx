@@ -1,7 +1,7 @@
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BarChart3, Flame, Settings, Target, WalletCards } from "lucide-react";
+import { BarChart3, Flame, House, Settings, Target, WalletCards } from "lucide-react";
 import { db } from "../db";
 import {
   type Area,
@@ -16,7 +16,6 @@ import {
   quarterFor,
 } from "../domain";
 import { habitBestStreak } from "../habitAnalytics";
-import { deriveThemePalette } from "../color";
 import { sendDueGoalReminders } from "../goalNotifications";
 import {
   signOut,
@@ -152,28 +151,6 @@ export function Workspace({
     profile.financeOpeningBalanceRevision,
   ]);
   useEffect(() => {
-    const theme =
-      profile.theme === "system"
-        ? matchMedia("(prefers-color-scheme: light)").matches
-          ? "light"
-          : "dark"
-        : profile.theme;
-    document.documentElement.dataset.theme = theme;
-    const palette = deriveThemePalette(profile.background ?? (theme === "dark" ? "#11120f" : "#f4f1e9"), profile.accent);
-    const rootStyle = document.documentElement.style;
-    rootStyle.setProperty("--accent", profile.accent);
-    rootStyle.setProperty("--accent-text", palette.accentText);
-    rootStyle.setProperty("--bg", palette.bg);
-    rootStyle.setProperty("--surface", palette.surface);
-    rootStyle.setProperty("--surface-2", palette.surface2);
-    rootStyle.setProperty("--text", palette.text);
-    rootStyle.setProperty("--muted", palette.muted);
-    rootStyle.setProperty("--border", palette.border);
-    rootStyle.setProperty("--line", palette.line);
-    rootStyle.setProperty("--shadow", palette.shadow);
-    document.documentElement.lang = locale;
-  }, [profile.theme, profile.accent, profile.background, locale]);
-  useEffect(() => {
     if (!profile.notificationsEnabled) return;
     const checkReminders = () => {
       if (document.visibilityState === "visible")
@@ -190,7 +167,7 @@ export function Workspace({
     };
   }, [profile.notificationsEnabled, projects, locale]);
   const nav: { tab: Tab; icon: React.ReactNode; label: CopyKey }[] = [
-    { tab: "today", icon: <BarChart3 />, label: "today" },
+    { tab: "today", icon: <House />, label: "today" },
     { tab: "goals", icon: <Target />, label: "goals" },
     { tab: "habits", icon: <Flame />, label: "habits" },
     { tab: "finance", icon: <WalletCards />, label: "finance" },
@@ -329,9 +306,11 @@ export function Workspace({
             key={item.tab}
             aria-label={tx(locale, item.label)}
             className={tab === item.tab ? "active" : ""}
+            aria-current={tab === item.tab ? "page" : undefined}
             onClick={() => go(item.tab)}
           >
             {item.icon}
+            <span aria-hidden="true">{tx(locale, item.label)}</span>
           </button>
         ))}
       </nav>
