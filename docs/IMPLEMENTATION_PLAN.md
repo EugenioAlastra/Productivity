@@ -120,7 +120,8 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 | R14 | Orientación, avance diario y navegación desde calendarios | VERIFICADO Y DESPLEGADO |
 | R15 | Mejor racha histórica en Today y Habits | VERIFICADO Y DESPLEGADO |
 | R16 | Progreso acumulado y recuperable entre trimestres | VERIFICADO Y DESPLEGADO |
-| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | VERIFICADO LOCALMENTE (lint, typecheck, 114 unitarias, 50 E2E, build); despliegue y migración SQL pendientes |
+| R17 | Endurecimiento técnico: sincronización, dependencias, módulos, rendimiento, i18n, accesibilidad, pruebas y recordatorios | VERIFICADO Y DESPLEGADO |
+| R18 | Ajustes visuales, experiencia de uso, modo especial, hábitos medibles, resumen semanal, notificaciones configurables, presupuestos, análisis/PDF, respaldo, deshacer y fluidez | VERIFICADO LOCALMENTE (lint, typecheck, 151 unitarias, 54 E2E, build) |
 
 ## Bloque R6/R7
 
@@ -337,3 +338,29 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
   progreso. Los trimestres sin objetivos conservan el último valor disponible.
 - Las áreas sin ningún objetivo permanecen en 0%; al crear la primera
   planificación parten de 100%. No se agregan datos persistidos ni migraciones.
+
+## Bloque R18
+
+- Ajustes visuales: "Racha" traducida, barra inferior con etiquetas e ícono
+  propio para Hoy, onboarding con el tema de la app y formulario arriba,
+  encabezados cuyo botón no se sale de la pantalla, hábitos sin repetir el
+  área y patrimonio sin huecos.
+- Hoy incorpora "Lo próximo" (`src/nextActions.ts`): objetivos vencidos,
+  hábitos pendientes, vencimientos cercanos, falta de movimientos y primeros
+  pasos. Sólo sugiere; cada acción requiere un toque.
+- Estados vacíos con acción; onboarding en dos pasos con objetivo y hasta
+  tres hábitos opcionales; vibración opcional, animación y aviso de récord.
+- Movimientos: recuerda dinero y clasificación por tipo y sugiere las
+  descripciones más usadas con su clasificación (`src/movementMemory.ts`).
+- Modo especial (`restPeriods`, Dexie v10, sincronizado): los días pausados no
+  suman ni cortan rachas ni cuentan en el historial (ADR-042).
+- Hábitos de cantidad y para reducir con meta y unidad escritas por el usuario;
+  el registro guarda el valor y calcula el cumplimiento (ADR-042).
+- Resumen semanal en Progreso (`src/weeklySummary.ts`).
+- Notificaciones configurables con despachador en el servidor y `pg_cron`
+  cada 15 minutos (ADR-043, `docs/backend/supabase-v4-notifications.sql`).
+- Presupuestos mensuales por categoría, análisis de 1/3/6/12 meses,
+  comparación de meses y categorías y PDF con la paleta de la app (ADR-044).
+- Respaldo completo e importación con propuesta previa (ADR-045).
+- Deshacer en lugar de confirmar (ADR-046) y fluidez con movimiento reducido
+  respetado (ADR-047).
