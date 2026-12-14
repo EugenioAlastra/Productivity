@@ -1,7 +1,13 @@
 import { useRef, useState } from "react";
 import { createId, db } from "../db";
 import { type Profile, quarterFor } from "../domain";
-import { SETUP_VERSION, colors, withTimeout } from "../app/shared";
+import { DateInput } from "../components/ui";
+import {
+  SETUP_VERSION,
+  colors,
+  rebalanceGoalWeights,
+  withTimeout,
+} from "../app/shared";
 import { tx } from "../i18n/copy";
 
 export function Onboarding({ profile }: { profile: Profile }) {
@@ -11,6 +17,12 @@ export function Onboarding({ profile }: { profile: Profile }) {
   const [areaName, setAreaName] = useState("");
   const [desiredState, setDesiredState] = useState("");
   const [areaId] = useState(createId);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [goalName, setGoalName] = useState("");
+  const [goalDate, setGoalDate] = useState(quarter.endsAt);
+  const [habitNames, setHabitNames] = useState(["", "", ""]);
+  const goalDateValid =
+    goalDate >= quarter.startsAt && goalDate <= quarter.endsAt;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const savingRef = useRef(false);
@@ -24,7 +36,7 @@ export function Onboarding({ profile }: { profile: Profile }) {
       await withTimeout(
         db.transaction(
           "rw",
-          [db.profiles, db.quarters, db.areas],
+          [db.profiles, db.quarters, db.areas, db.projects, db.habits],
           async () => {
             await db.quarters.put({
               ...quarter,
@@ -42,6 +54,32 @@ export function Onboarding({ profile }: { profile: Profile }) {
                 archived: false,
                 createdAt: now,
               });
+            if (areaName.trim() && goalName.trim() && goalDateValid)
+              await db.projects.put({
+                id: createId(),
+                areaId,
+                name: goalName.trim(),
+                endDate: goalDate,
+                originalEndDate: goalDate,
+                measurableResult: "",
+                completionCriteria: "",
+                progressOverride: 0,
+                completed: false,
+                archived: false,
+                weight: 100,
+                quarterIds: [quarter.id],
+                createdAt: now,
+              });
+            if (areaName.trim())
+              for (const name of habitNames.map((value) => value.trim()).filter(Boolean))
+                await db.habits.put({
+                  id: createId(),
+                  name,
+                  areaId,
+                  frequency: "daily",
+                  archived: false,
+                  createdAt: now,
+                });
             await db.profiles.put({
               ...profile,
               nickname: nickname.trim(),
@@ -52,6 +90,8 @@ export function Onboarding({ profile }: { profile: Profile }) {
         ),
         12_000,
       );
+      if (areaName.trim() && goalName.trim())
+        await rebalanceGoalWeights(areaId, quarter.id).catch(() => undefined);
       setSaving(false);
       savingRef.current = false;
     } catch (error) {
@@ -77,6 +117,67 @@ export function Onboarding({ profile }: { profile: Profile }) {
         />
         <strong>Productivity</strong>
       </div>
+      {step === 2 ? (
+        <section className="setup-card">
+          <p className="eyebrow">{tx(locale, "onboardingStep2")}</p>
+          <h1>{tx(locale, "onboardingStartTitle")}</h1>
+          <p>{tx(locale, "onboardingStartHint")}</p>
+          <label>
+            {tx(locale, "firstGoalOptional")}
+            <input
+              autoFocus
+              placeholder={tx(locale, "firstGoalPlaceholder")}
+              value={goalName}
+              onChange={(event) => setGoalName(event.target.value)}
+            />
+          </label>
+          {goalName.trim() && (
+            <label>
+              {tx(locale, "deadline")}
+              <DateInput value={goalDate} onChange={setGoalDate} />
+            </label>
+          )}
+          <fieldset className="onboarding-habits">
+            <legend>{tx(locale, "firstHabitsOptional")}</legend>
+            {habitNames.map((value, index) => (
+              <input
+                key={index}
+                aria-label={`${tx(locale, "habit")} ${index + 1}`}
+                placeholder={tx(locale, `habitExample${index + 1}` as "habitExample1")}
+                value={value}
+                onChange={(event) =>
+                  setHabitNames((current) =>
+                    current.map((item, position) =>
+                      position === index ? event.target.value : item,
+                    ),
+                  )
+                }
+              />
+            ))}
+          </fieldset>
+          <div className="toolbar-actions">
+            <button type="button" className="ghost" onClick={() => setStep(1)}>
+              {tx(locale, "back")}
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={saving || (Boolean(goalName.trim()) && !goalDateValid)}
+              aria-busy={saving}
+              onClick={() => void finish()}
+            >
+              {saving
+                ? tx(locale, "savingSetup")
+                : tx(locale, "enterProductivity")}
+            </button>
+          </div>
+          {saveError && (
+            <p className="setup-error" role="alert">
+              {saveError}
+            </p>
+          )}
+        </section>
+      ) : (
       <section className="setup-card">
         <h1>
           {tx(locale, "setupQuarterTitle")}
@@ -112,11 +213,13 @@ export function Onboarding({ profile }: { profile: Profile }) {
           className="primary"
           disabled={!nickname.trim() || saving}
           aria-busy={saving}
-          onClick={() => void finish()}
+          onClick={() => (areaName.trim() ? setStep(2) : void finish())}
         >
           {saving
             ? tx(locale, "savingSetup")
-            : tx(locale, "enterProductivity")}
+            : areaName.trim()
+              ? tx(locale, "continue")
+              : tx(locale, "enterProductivity")}
         </button>
         {saveError && (
           <p className="setup-error" role="alert">
@@ -124,6 +227,7 @@ export function Onboarding({ profile }: { profile: Profile }) {
           </p>
         )}
       </section>
+      )}
     </main>
   );
 }

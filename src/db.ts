@@ -19,6 +19,7 @@ import type {
   Profile,
   Project,
   Quarter,
+  RestPeriod,
   SleepLog,
   Task,
   UsdHoldings,
@@ -49,6 +50,7 @@ export const SYNC_ENTITY_TABLES = [
   "areaProgressSnapshots",
   "usdHoldings",
   "usdInvestments",
+  "restPeriods",
 ] as const;
 
 export interface SyncMeta {
@@ -138,6 +140,7 @@ export class ProductivityDatabase extends Dexie {
   usdHoldings!: EntityTable<UsdHoldings, "id">;
   usdInvestments!: EntityTable<UsdInvestment, "id">;
   syncMeta!: EntityTable<SyncMeta, "key">;
+  restPeriods!: EntityTable<RestPeriod, "id">;
 
   constructor(databaseName = "productivity-local") {
     super(databaseName);
@@ -317,6 +320,7 @@ export class ProductivityDatabase extends Dexie {
       usdInvestments: "id, name, category, updatedDate, createdAt",
     });
     this.version(9).stores({ syncMeta: "key" });
+    this.version(10).stores({ restPeriods: "id, startDate, endDate" });
     this.installSyncHooks();
   }
 

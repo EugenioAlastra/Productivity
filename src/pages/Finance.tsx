@@ -33,7 +33,9 @@ import {
   MonthSelector,
 } from "../components/ui";
 import { tx } from "../i18n/copy";
-import { confirmAction } from "../components/confirmAction";
+import { runWithUndo } from "../app/undo";
+import { BudgetsPanel } from "../components/BudgetsPanel";
+import { FinanceReports } from "../components/FinanceReports";
 
 export function FinancePage({
   locale,
@@ -154,6 +156,12 @@ export function FinancePage({
         />
       </div>
       </div>
+      <BudgetsPanel
+        locale={locale}
+        currency={currency}
+        monthKey={periodKey}
+        transactions={items}
+      />
       <UsdHoldingsSection
         locale={locale}
         holdings={holdings}
@@ -218,16 +226,16 @@ export function FinancePage({
                     </button>
                     <button
                       className="danger-button"
-                      onClick={async () => {
-                        if (
-                          await confirmAction({
-                            message: tx(locale, "confirmRemove"),
-                            confirmLabel: tx(locale, "remove"),
-                            danger: true,
-                          })
+                      onClick={() =>
+                        void runWithUndo(
+                          locale,
+                          tx(locale, "movementRemovedToast"),
+                          async () => {
+                            await db.financialTransactions.delete(item.id);
+                            return () => db.financialTransactions.put(item);
+                          },
                         )
-                          await db.financialTransactions.delete(item.id);
-                      }}
+                      }
                     >
                       {tx(locale, "remove")}
                     </button>
@@ -239,6 +247,12 @@ export function FinancePage({
           <Empty text={tx(locale, "noMovements")} />
         )}
       </section>
+      <FinanceReports
+        locale={locale}
+        currency={currency}
+        endMonth={periodKey}
+        transactions={items}
+      />
     </>
   );
 }
@@ -400,16 +414,16 @@ export function UsdHoldingsSection({
             </button>
             <button
               className="danger-button"
-              onClick={async () => {
-                if (
-                  await confirmAction({
-                    message: tx(locale, "confirmRemove"),
-                    confirmLabel: tx(locale, "remove"),
-                    danger: true,
-                  })
+              onClick={() =>
+                void runWithUndo(
+                  locale,
+                  tx(locale, "investmentRemovedToast"),
+                  async () => {
+                    await db.usdInvestments.delete(investment.id);
+                    return () => db.usdInvestments.put(investment);
+                  },
                 )
-                  await db.usdInvestments.delete(investment.id);
-              }}
+              }
             >
               {tx(locale, "remove")}
             </button>

@@ -7,6 +7,7 @@ async function onboard(page: Page) {
   await page
     .getByLabel(/Resultado final|Quarterly final/)
     .fill("Cerrar el trimestre con avances concretos");
+  await page.getByRole("button", { name: /^(Continuar|Continue)$/ }).click();
   await page
     .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
     .click();
@@ -171,6 +172,7 @@ test("onboarding móvil persiste sin randomUUID y mantiene estados vacíos", asy
     await page
       .getByLabel(/Resultado final|Quarterly final/)
       .fill("Avanzar durante el trimestre");
+    await page.getByRole("button", { name: /^(Continuar|Continue)$/ }).click();
     await page
       .getByRole("button", {
         name: /Entrar a Productivity|Enter Productivity/,
@@ -178,7 +180,7 @@ test("onboarding móvil persiste sin randomUUID y mantiene estados vacíos", asy
       .dblclick();
     await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
     await expect(
-      page.getByText(/No hay hábitos|No habits|There are no habits/),
+      page.getByText(/Todavía no tenés hábitos|No habits yet/),
     ).toBeVisible();
     await page.getByRole("button", { name: /Goals|Objetivos/ }).click();
     await expect(
@@ -197,6 +199,30 @@ test("onboarding móvil persiste sin randomUUID y mantiene estados vacíos", asy
     ).toBeLessThanOrEqual(viewport.width);
     await context.close();
   }
+});
+
+test("el onboarding crea un primer objetivo y hábitos opcionales", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel(/Nombre o apodo|Name or nickname/).fill("Alex");
+  await page.getByLabel(/Primera área|First area/).fill("Salud");
+  await page.getByRole("button", { name: /^(Continuar|Continue)$/ }).click();
+  await page
+    .getByLabel(/Primer objetivo|First goal/)
+    .fill("Correr 10 km");
+  await page.getByLabel(/^(Hábito|Habit) 1$/).fill("Caminar");
+  await page.getByLabel(/^(Hábito|Habit) 2$/).fill("Estirar");
+  await page
+    .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
+    .click();
+  await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
+  await expect(page.locator(".habit-quick", { hasText: "Caminar" })).toBeVisible();
+  await expect(page.locator(".habit-quick", { hasText: "Estirar" })).toBeVisible();
+  await expect(page.locator(".next-up")).toContainText(/2/);
+  await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
+  await page.locator(".area-card", { hasText: "Salud" }).click();
+  await expect(page.getByText("Correr 10 km").first()).toBeVisible();
 });
 
 test("un error de guardado se informa y permite reintentar sin duplicar", async ({
@@ -222,6 +248,7 @@ test("un error de guardado se informa y permite reintentar sin duplicar", async 
   await page.goto("/");
   await page.getByLabel(/Nombre o apodo|Name or nickname/).fill("Alex");
   await page.getByLabel(/Primera área|First area/).fill("Estudios");
+  await page.getByRole("button", { name: /^(Continuar|Continue)$/ }).click();
   await page
     .getByRole("button", { name: /Entrar a Productivity|Enter Productivity/ })
     .click();
@@ -350,7 +377,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(90);
+  ).toBe(100);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -773,11 +800,10 @@ test("un perfil nuevo contaminado puede confirmar el inicio en cero", async ({
   await page
     .getByRole("button", { name: /Empezar en cero|Start at zero/ })
     .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: /Empezar en cero|Start at zero/ })
-    .click();
   await expect(page.getByText(/Saldos heredados|Inherited balances/)).toHaveCount(0);
+  await expect(
+    page.getByRole("status").getByRole("button", { name: /Deshacer|Undo/ }),
+  ).toBeVisible();
 
   await expect
     .poll(() =>
@@ -881,8 +907,12 @@ test("Finance actualiza gráficos y patrimonio USD sin mezclar monedas", async (
     .locator(".transaction-row", { hasText: "300" })
     .getByRole("button", { name: /Delete|Eliminar/ })
     .click();
-  await page
-    .getByRole("alertdialog")
+  await expect(expenseChart.getByRole("button", { name: /Ant expense|Gasto hormiga/ })).toHaveCount(0);
+  // Deshacer restaura el movimiento y volver a eliminarlo lo quita.
+  await page.getByRole("status").getByRole("button", { name: /Deshacer|Undo/ }).click();
+  await expect(expenseChart.getByRole("button", { name: /Ant expense|Gasto hormiga/ })).toBeVisible();
+  await movements
+    .locator(".transaction-row", { hasText: "300" })
     .getByRole("button", { name: /Delete|Eliminar/ })
     .click();
   await expect(expenseChart.getByRole("button", { name: /Ant expense|Gasto hormiga/ })).toHaveCount(0);
@@ -1221,15 +1251,25 @@ test("movimientos usa botones contextuales y recuerda descripciones", async ({
   ).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
   await typeButtons.getByRole("button", { name: /Income|Ingreso/ }).click();
+  // Recuerda el dinero y la clasificación usados la última vez para ingresos.
   await expect(
-    page.locator(".segmented-field").filter({ hasText: /Money|Dinero/ }),
-  ).toBeVisible();
-  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
+    page
+      .locator(".segmented-field")
+      .filter({ hasText: /Money|Dinero/ })
+      .getByRole("button", { name: /Digital money|Dinero digital/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page
+      .locator(".segmented-field")
+      .filter({ hasText: /Classification|Clasificación/ })
+      .getByRole("button", { name: /Occasional|Eventual/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel(/Amount|Importe/)).toBeFocused();
   await page
-    .locator(".segmented-field")
-    .filter({ hasText: /Money|Dinero/ })
-    .getByRole("button", { name: /Digital money|Dinero digital/ })
+    .getByRole("group", { name: /Usadas seguido|Frequently used/ })
+    .getByRole("button", { name: "Honorarios" })
     .click();
+  await expect(page.getByLabel(/Description|Descripción/)).toHaveValue("Honorarios");
   await expect(
     page
       .locator(".segmented-field")
@@ -1631,7 +1671,7 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
     .toBeLessThan(30);
 });
 
-test("los diálogos se cierran con Escape, conservan el foco y confirman dentro de la app", async ({
+test("los diálogos se cierran con Escape, conservan el foco y archivar se puede deshacer", async ({
   page,
 }) => {
   await onboard(page);
@@ -1655,15 +1695,46 @@ test("los diálogos se cierran con Escape, conservan el foco y confirman dentro 
   await page.locator(".area-card", { hasText: "Estudios" }).click();
   await page.getByRole("button", { name: /Edit area|Editar área/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /Archive|Archivar/ }).click();
-  const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toBeVisible();
-  await expect(confirm.getByRole("button", { name: /Cancel|Cancelar/ })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(confirm).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
+  // Archivar no pide confirmación: ofrece deshacer.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Cancelling kept the area.
+  await page.getByRole("status").getByRole("button", { name: /Deshacer|Undo/ }).click();
   await page.getByRole("button", { name: /All areas|Todas las áreas/ }).click();
   await expect(page.locator(".area-card", { hasText: "Estudios" })).toBeVisible();
+});
+
+test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page.getByRole("button", { name: /Finance|Finanzas/ }).last().click();
+  await addMovement(page, "expense", "900", "Supermercado", "variable");
+  await addMovement(page, "expense", "200", "Café", "smallExpense");
+
+  const budgets = page.locator(".budgets-panel");
+  await budgets.getByRole("button", { name: /New budget|Nuevo presupuesto/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Supermercado" }).click();
+  await dialog.getByLabel(/Monthly limit|Límite mensual/).fill("1000");
+  await dialog.getByRole("button", { name: /Save|Guardar/ }).click();
+  await expect(budgets.locator(".budget-row.warning")).toContainText("Supermercado");
+  await expect(budgets).toContainText(/90%/);
+
+  const reports = page.locator(".finance-reports");
+  await reports.getByRole("button", { name: /Last 6 months|Últimos 6 meses/ }).click();
+  await expect(reports.locator(".report-bar")).toHaveCount(6);
+  await expect(reports.locator(".report-categories")).toContainText("Supermercado");
+  const pdf = page.waitForEvent("download");
+  await reports.getByRole("button", { name: /Export PDF|Exportar PDF/ }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+
+  await page.getByRole("button", { name: /Settings|Configuración/ }).first().click();
+  const backup = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^(Export|Exportar)/ }).click();
+  const backupPath = await (await backup).path();
+  await page.locator("input[type=file]").setInputFiles(backupPath);
+  const proposal = page.getByRole("dialog");
+  await expect(proposal).toContainText(/Review before importing|Revisá antes de importar/);
+  await expect(proposal.getByRole("row", { name: /Transactions|Movimientos/ })).toContainText("2");
+  await proposal.getByRole("button", { name: /^(Import|Importar)$/ }).click();
+  await expect(page.locator(".toast-region")).toContainText(/Backup imported|Respaldo importado/);
 });

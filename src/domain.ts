@@ -20,6 +20,11 @@ export interface Profile {
   notificationsEnabled: boolean;
   quietHoursStart?: string;
   quietHoursEnd?: string;
+  /** Vibrate on habit check (default on). */
+  hapticsEnabled?: boolean;
+  /** Interface animations (default on; the OS reduced-motion setting still wins). */
+  animationsEnabled?: boolean;
+  notificationPrefs?: NotificationPrefs;
   googleEmail?: string;
   currency?: string;
   cashOpeningBalanceMinor?: number;
@@ -283,6 +288,11 @@ export interface Budget {
   amountMinor: number;
   currency: string;
   categoryId?: string;
+  /** Limits the budget to one expense classification (fixed, variable, ant expense). */
+  classification?: FinancialClassification;
+  /** Limits the budget to expenses with this description (case-insensitive), e.g. "Supermercado". */
+  description?: string;
+  /** periodKey "recurring": the same amount applies every month. */
   warningPercent: number;
   createdAt: string;
 }
@@ -325,15 +335,56 @@ export interface Habit {
   frequency: "daily" | "weekdays" | "weekly-count";
   daysOfWeek?: number[];
   weeklyTarget?: number;
+  /** check (default): done/not done. quantity: reach `target`. reduce: stay at or below `target`. */
+  kind?: HabitKind;
+  /** Number written by the user for quantity/reduce habits. */
+  target?: number;
+  /** Free-text unit written by the user (pages, minutes, cigarettes…). */
+  unit?: string;
   archived: boolean;
   createdAt: string;
 }
+
+export interface NotificationPrefs {
+  goalReminders: boolean;
+  /** Local "HH:MM" for goal deadline reminders. */
+  goalReminderTime: string;
+  habitReminder: boolean;
+  habitReminderTime: string;
+  morningSummary: boolean;
+  morningSummaryTime: string;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  goalReminders: true,
+  goalReminderTime: "09:00",
+  habitReminder: false,
+  habitReminderTime: "20:00",
+  morningSummary: false,
+  morningSummaryTime: "07:30",
+};
+
+export type HabitKind = "check" | "quantity" | "reduce";
 
 export interface HabitLog {
   id: string;
   habitId: string;
   date: string;
   completed: boolean;
+  /** Amount recorded for quantity/reduce habits. */
+  value?: number;
+}
+
+export type RestReason = "rest" | "travel" | "sick" | "exams" | "other";
+
+/** Days (inclusive) on which habits are paused: they neither count nor break streaks. */
+export interface RestPeriod {
+  id: string;
+  startDate: string;
+  endDate: string;
+  reason: RestReason;
+  note?: string;
+  createdAt: string;
 }
 
 export interface CalendarEvent {
@@ -822,6 +873,44 @@ export function isHabitScheduled(habit: Habit, date: Date) {
   if (habit.daysOfWeek?.length)
     return habit.daysOfWeek.includes(date.getDay());
   return true;
+}
+
+export function habitKind(habit: Pick<Habit, "kind">): HabitKind {
+  return habit.kind ?? "check";
+}
+
+/** Whether a recorded value completes the habit for that day. */
+export function habitValueCompletes(
+  habit: Pick<Habit, "kind" | "target">,
+  value: number,
+) {
+  if (!Number.isFinite(value) || value < 0) return false;
+  const kind = habitKind(habit);
+  if (kind === "check") return value > 0;
+  const target = habit.target ?? (kind === "reduce" ? 0 : 1);
+  return kind === "quantity" ? value >= target : value <= target;
+}
+
+/** Builds the log for one habit and day from the recorded value. */
+export function habitLogFor(
+  habit: Pick<Habit, "id" | "kind" | "target">,
+  date: string,
+  value: number,
+): HabitLog {
+  const kind = habitKind(habit);
+  return {
+    id: `${habit.id}-${date}`,
+    habitId: habit.id,
+    date,
+    completed: habitValueCompletes(habit, value),
+    ...(kind === "check" ? {} : { value }),
+  };
+}
+
+export function restPeriodFor(periods: RestPeriod[], date: string) {
+  return periods.find(
+    (period) => period.startDate <= date && date <= period.endDate,
+  );
 }
 
 export function activeHabitsForAreas(habits: Habit[], areas: Area[]) {

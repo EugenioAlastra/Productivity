@@ -1,7 +1,8 @@
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BarChart3, Flame, Settings, Target, WalletCards } from "lucide-react";
+import { BarChart3, Flame, House, Settings, Target, WalletCards } from "lucide-react";
 import { db } from "../db";
 import {
   type Area,
@@ -16,8 +17,8 @@ import {
   quarterFor,
 } from "../domain";
 import { habitBestStreak } from "../habitAnalytics";
-import { deriveThemePalette } from "../color";
 import { sendDueGoalReminders } from "../goalNotifications";
+import { syncPushSubscriptionSettings } from "../pushNotifications";
 import {
   signOut,
   supabaseConfigured,
@@ -25,6 +26,7 @@ import {
   type SyncViewState,
 } from "../supabase";
 import { syncLabel } from "./format";
+import { motionEnabled } from "./theme";
 import {
   CASH_OPENING_BALANCE_MINOR,
   DIGITAL_OPENING_BALANCE_MINOR,
@@ -41,8 +43,11 @@ import {
   HabitDialog,
 } from "../components/planningDialogs";
 import { Nav } from "../components/ui";
+import { habitTouchedRecently } from "./habitFeedback";
+import { ToastHost } from "../components/ToastHost";
+import { showToast } from "../components/toast";
 import { ConfirmHost } from "../components/ConfirmHost";
-import { type CopyKey, tx } from "../i18n/copy";
+import { type CopyKey, tx, txf } from "../i18n/copy";
 import { Today } from "../pages/Today";
 
 // Today is the landing page; the other pages load on demand (all chunks are
@@ -106,10 +111,12 @@ export function Workspace({
     ) ?? [];
   const habits = activeHabitsForAreas(storedHabits, areas);
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+  const restPeriods = useLiveQuery(() => db.restPeriods.toArray(), []) ?? [];
   const calculatedHabitStreakRecord = habitBestStreak(
     habits,
     logs,
     localDate(new Date()),
+    restPeriods,
   );
   const habitStreakRecord = Math.max(
     profile.habitStreakRecord ?? 0,
@@ -123,7 +130,15 @@ export function Workspace({
   useEffect(() => {
     if (calculatedHabitStreakRecord <= (profile.habitStreakRecord ?? 0)) return;
     void updateProfile({ habitStreakRecord: calculatedHabitStreakRecord });
-  }, [calculatedHabitStreakRecord, profile.habitStreakRecord]);
+    // Celebrate only a record the user has just earned, not one recalculated on load.
+    if (calculatedHabitStreakRecord >= 2 && habitTouchedRecently())
+      showToast({
+        message: txf(locale, "newBestStreak", {
+          days: String(calculatedHabitStreakRecord),
+        }),
+        tone: "celebrate",
+      });
+  }, [calculatedHabitStreakRecord, profile.habitStreakRecord, locale]);
   useEffect(() => {
     if (
       profile.cashOpeningBalanceMinor !== undefined &&
@@ -152,29 +167,9 @@ export function Workspace({
     profile.financeOpeningBalanceRevision,
   ]);
   useEffect(() => {
-    const theme =
-      profile.theme === "system"
-        ? matchMedia("(prefers-color-scheme: light)").matches
-          ? "light"
-          : "dark"
-        : profile.theme;
-    document.documentElement.dataset.theme = theme;
-    const palette = deriveThemePalette(profile.background ?? (theme === "dark" ? "#11120f" : "#f4f1e9"), profile.accent);
-    const rootStyle = document.documentElement.style;
-    rootStyle.setProperty("--accent", profile.accent);
-    rootStyle.setProperty("--accent-text", palette.accentText);
-    rootStyle.setProperty("--bg", palette.bg);
-    rootStyle.setProperty("--surface", palette.surface);
-    rootStyle.setProperty("--surface-2", palette.surface2);
-    rootStyle.setProperty("--text", palette.text);
-    rootStyle.setProperty("--muted", palette.muted);
-    rootStyle.setProperty("--border", palette.border);
-    rootStyle.setProperty("--line", palette.line);
-    rootStyle.setProperty("--shadow", palette.shadow);
-    document.documentElement.lang = locale;
-  }, [profile.theme, profile.accent, profile.background, locale]);
-  useEffect(() => {
-    if (!profile.notificationsEnabled) return;
+    // With Supabase the server sends push reminders; the in-page fallback is
+    // only for local mode, so reminders are never duplicated.
+    if (!profile.notificationsEnabled || supabaseConfigured) return;
     const checkReminders = () => {
       if (document.visibilityState === "visible")
         void sendDueGoalReminders(projects, locale).catch(() => undefined);
@@ -190,14 +185,29 @@ export function Workspace({
     };
   }, [profile.notificationsEnabled, projects, locale]);
   const nav: { tab: Tab; icon: React.ReactNode; label: CopyKey }[] = [
-    { tab: "today", icon: <BarChart3 />, label: "today" },
+    { tab: "today", icon: <House />, label: "today" },
     { tab: "goals", icon: <Target />, label: "goals" },
     { tab: "habits", icon: <Flame />, label: "habits" },
     { tab: "finance", icon: <WalletCards />, label: "finance" },
     { tab: "progress", icon: <BarChart3 />, label: "progress" },
   ];
+  useEffect(() => {
+    // Keep this device's subscription in the current language and time zone.
+    if (profile.notificationsEnabled && supabaseConfigured)
+      void syncPushSubscriptionSettings(locale).catch(() => undefined);
+  }, [profile.notificationsEnabled, locale]);
   const go = (next: Tab) => {
-    setTab(next);
+    if (next === tab) return;
+    const update = () => {
+      setTab(next);
+      window.scrollTo({ top: 0 });
+    };
+    // Cross-fade between pages where the browser supports view transitions.
+    const transition = (
+      document as Document & { startViewTransition?: (callback: () => void) => unknown }
+    ).startViewTransition;
+    if (transition && motionEnabled(profile)) transition.call(document, () => flushSync(update));
+    else update();
   };
   return (
     <div className="app-shell compact-ui">
@@ -253,6 +263,7 @@ export function Workspace({
       </button>
       <main className="workspace">
         <Suspense fallback={<div className="loading" aria-busy="true" />}>
+        <div className="page-view" key={tab}>
         {tab === "today" && (
           <Today
             profile={profile}
@@ -263,6 +274,7 @@ export function Workspace({
             logs={logs}
             bestStreak={habitStreakRecord}
             finances={finances}
+            restPeriods={restPeriods}
             quarter={quarter}
             onHabit={() => setHabitDialog("new")}
             onManual={() => setMovementDialog("new")}
@@ -289,6 +301,8 @@ export function Workspace({
             logs={logs}
             bestStreak={habitStreakRecord}
             quarter={quarter}
+            restPeriods={restPeriods}
+            haptics={profile.hapticsEnabled !== false}
             onHabit={setHabitDialog}
           />
         )}
@@ -311,6 +325,12 @@ export function Workspace({
             areas={areas}
             projects={projects}
             quarter={quarter}
+            habits={habits}
+            logs={logs}
+            restPeriods={restPeriods}
+            transactions={finances}
+            currency={profile.currency ?? "ARS"}
+            onNavigate={go}
           />
         )}
         {tab === "settings" && (
@@ -321,6 +341,7 @@ export function Workspace({
             </button>
           </>
         )}
+        </div>
         </Suspense>
       </main>
       <nav className="bottom-nav">
@@ -329,9 +350,11 @@ export function Workspace({
             key={item.tab}
             aria-label={tx(locale, item.label)}
             className={tab === item.tab ? "active" : ""}
+            aria-current={tab === item.tab ? "page" : undefined}
             onClick={() => go(item.tab)}
           >
             {item.icon}
+            <span aria-hidden="true">{tx(locale, item.label)}</span>
           </button>
         ))}
       </nav>
@@ -379,6 +402,7 @@ export function Workspace({
         />
       )}
       <ConfirmHost locale={locale} />
+      <ToastHost />
     </div>
   );
 }

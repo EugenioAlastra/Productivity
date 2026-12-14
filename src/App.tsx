@@ -9,6 +9,7 @@ import {
   type SyncViewState,
 } from "./supabase";
 import { Workspace } from "./app/Workspace";
+import { useProfileTheme } from "./app/theme";
 import { PROFILE_ID, SETUP_VERSION, createDefaultProfile } from "./app/shared";
 import { PrivateLogin } from "./pages/Login";
 import { Onboarding } from "./pages/Onboarding";
@@ -20,6 +21,7 @@ export function App() {
     [syncState.storageScope],
     null,
   );
+  useProfileTheme(profile);
   const syncRequired =
     supabaseConfigured && import.meta.env.VITE_SYNC_REQUIRED === "true";
   useEffect(() => {
