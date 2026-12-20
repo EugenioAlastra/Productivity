@@ -374,3 +374,4 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
   gastos e ingresos (ADR-049).
 - R-112: sin teclado al abrir el formulario; 80/20 agrupado por concepto y eje
   de dinero en el gráfico mensual del PDF (ADR-049, revisión).
+- R-113: PDF oscuro o claro con colores invertidos (ADR-049, revisión).

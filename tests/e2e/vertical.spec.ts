@@ -1749,6 +1749,10 @@ test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar
   const preview = page.getByRole("dialog");
   await expect(preview.getByRole("heading", { name: /PDF preview|Vista previa del PDF/ })).toBeVisible();
   await expect(preview.locator(".pdf-preview-pages img").first()).toBeVisible();
+  const light = preview.getByRole("button", { name: /^(Light|Claro)$/ });
+  await light.click();
+  await expect(light).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.locator(".pdf-preview-pages img").first()).toBeVisible();
   const pdf = page.waitForEvent("download");
   await preview.getByRole("button", { name: /Download PDF|Descargar PDF/ }).click();
   expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);

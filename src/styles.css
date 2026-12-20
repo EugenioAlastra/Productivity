@@ -1051,3 +1051,5 @@ html { scroll-behavior: smooth; }
 .pdf-preview footer .primary { display: inline-flex; align-items: center; gap: .4rem; }
 .pdf-preview footer .primary svg { width: 18px; height: 18px; }
 .modal:has(.pdf-preview) { width: min(760px, 100%); }
+.pdf-mode button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.pdf-mode button svg { width: 17px; height: 17px; }

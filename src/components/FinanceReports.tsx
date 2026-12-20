@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, FileDown } from "lucide-react";
+import { BarChart3, FileDown, Moon, Sun } from "lucide-react";
 import type { FinancialTransaction } from "../domain";
 import {
   compareMonths,
@@ -9,8 +9,11 @@ import {
 } from "../financeReports";
 import {
   type PdfLabels,
+  type PdfMode,
   currentPalette,
   exportReportPdf,
+  paletteFor,
+  paletteMode,
   renderReportPreview,
 } from "../reportPdf";
 import { Modal } from "./ui";
@@ -121,12 +124,12 @@ export function FinanceReports({
   });
   const [preview, setPreview] = useState(false);
 
-  const exportPdf = async () => {
+  const exportPdf = async (mode: PdfMode) => {
     setExporting(true);
     try {
       await exportReportPdf(
         report,
-        currentPalette(),
+        paletteFor(currentPalette(), mode),
         pdfLabels(),
         money,
         `productivity-${tx(locale, "reportFile")}-${endMonth}-${months}m.pdf`,
@@ -342,10 +345,16 @@ export function FinanceReports({
         <PdfPreview
           locale={locale}
           exporting={exporting}
-          render={() =>
-            renderReportPreview(report, currentPalette(), pdfLabels(), money)
+          initialMode={paletteMode(currentPalette())}
+          render={(mode) =>
+            renderReportPreview(
+              report,
+              paletteFor(currentPalette(), mode),
+              pdfLabels(),
+              money,
+            )
           }
-          onDownload={() => void exportPdf()}
+          onDownload={(mode) => void exportPdf(mode)}
           onClose={() => setPreview(false)}
         />
       )}
@@ -357,31 +366,56 @@ export function FinanceReports({
 function PdfPreview({
   locale,
   exporting,
+  initialMode,
   render,
   onDownload,
   onClose,
 }: {
   locale: Locale;
   exporting: boolean;
-  render: () => HTMLCanvasElement[];
-  onDownload: () => void;
+  initialMode: PdfMode;
+  render: (mode: PdfMode) => HTMLCanvasElement[];
+  onDownload: (mode: PdfMode) => void;
   onClose: () => void;
 }) {
+  const [mode, setMode] = useState<PdfMode>(initialMode);
   const [pages, setPages] = useState<string[]>([]);
   const renderRef = useRef(render);
   useEffect(() => {
-    // Se dibuja una sola vez al abrir, fuera del render de React.
+    // Se dibuja al abrir y al cambiar de modo, fuera del render de React.
     const id = window.setTimeout(() => {
       setPages(
-        renderRef.current().map((canvas) => canvas.toDataURL("image/png")),
+        renderRef.current(mode).map((canvas) => canvas.toDataURL("image/png")),
       );
     }, 0);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [mode]);
   return (
     <Modal onClose={onClose}>
       <div className="pdf-preview">
         <h2>{tx(locale, "pdfPreview")}</h2>
+        <div
+          className="segmented-buttons pdf-mode"
+          role="group"
+          aria-label={tx(locale, "pdfAppearance")}
+        >
+          {(["dark", "light"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={mode === value ? "active" : ""}
+              aria-pressed={mode === value}
+              onClick={() => setMode(value)}
+            >
+              {value === "dark" ? (
+                <Moon aria-hidden="true" />
+              ) : (
+                <Sun aria-hidden="true" />
+              )}
+              {tx(locale, value)}
+            </button>
+          ))}
+        </div>
         <div className="pdf-preview-pages" aria-busy={!pages.length}>
           {pages.map((src, index) => (
             <img
@@ -403,7 +437,7 @@ function PdfPreview({
             className="primary"
             disabled={exporting || !pages.length}
             aria-busy={exporting}
-            onClick={onDownload}
+            onClick={() => onDownload(mode)}
           >
             <FileDown aria-hidden="true" />
             {tx(locale, "downloadPdf")}

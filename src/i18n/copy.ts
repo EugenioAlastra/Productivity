@@ -423,6 +423,7 @@ export const copy = {
     pdfPreviewPage: "Página {page} de {pages}",
     timesOne: "1 vez",
     timesMany: "{count} veces",
+    pdfAppearance: "Apariencia del PDF",
   },
   en: {
     today: "Today",
@@ -845,6 +846,7 @@ export const copy = {
     pdfPreviewPage: "Page {page} of {pages}",
     timesOne: "once",
     timesMany: "{count} times",
+    pdfAppearance: "PDF appearance",
   },
 } as const;
 export type CopyKey = keyof typeof copy.es;

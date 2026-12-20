@@ -1,4 +1,10 @@
 import { axisTicks } from "./financeReports";
+import {
+  contrastRatio,
+  hexLuminance,
+  mixHex,
+  normalizeHexColor,
+} from "./color";
 import type {
   ClassificationShare,
   ParetoGroup,
@@ -67,6 +73,50 @@ export function currentPalette(): PdfPalette {
     positive: "#3dd68c",
     negative: "#f2777a",
   };
+}
+
+export type PdfMode = "dark" | "light";
+
+/** Whether a palette has a dark background. */
+export function paletteMode(palette: PdfPalette): PdfMode {
+  const bg = normalizeHexColor(palette.bg);
+  return bg && hexLuminance(bg) >= 0.36 ? "light" : "dark";
+}
+
+/**
+ * The same colors swapped: a dark-blue report with a cream accent becomes a
+ * cream report with blue text and bars. A strong accent that is not light
+ * enough for a page background is softened into a light tint instead.
+ */
+export function invertPalette(palette: PdfPalette): PdfPalette {
+  const bg = normalizeHexColor(palette.bg) ?? "#11120f";
+  const accent = normalizeHexColor(palette.accent) ?? "#c7a75a";
+  const toLight = paletteMode(palette) === "dark";
+  const nextBg = toLight
+    ? hexLuminance(accent) >= 0.7
+      ? accent
+      : mixHex(accent, "#ffffff", 0.9)
+    : hexLuminance(accent) <= 0.04
+      ? accent
+      : mixHex(accent, "#000000", 0.88);
+  const fallbackText = toLight ? "#171815" : "#f7f8f6";
+  const text = contrastRatio(bg, nextBg) >= 7 ? bg : fallbackText;
+  return {
+    bg: nextBg,
+    surface: mixHex(nextBg, text, 0.06),
+    surface2: mixHex(nextBg, text, 0.12),
+    text,
+    muted: mixHex(nextBg, text, 0.62),
+    accent: contrastRatio(bg, nextBg) >= 3 ? bg : accent,
+    accentText: nextBg,
+    positive: toLight ? "#178a52" : "#3dd68c",
+    negative: toLight ? "#c9373c" : "#f2777a",
+  };
+}
+
+/** The report palette for the chosen mode, starting from the app's colors. */
+export function paletteFor(base: PdfPalette, mode: PdfMode): PdfPalette {
+  return paletteMode(base) === mode ? base : invertPalette(base);
 }
 
 type Align = "left" | "right" | "center";
