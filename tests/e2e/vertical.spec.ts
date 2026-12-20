@@ -97,7 +97,6 @@ async function addMovement(
       name: moneyKind === "cash" ? /Cash|Efectivo/ : /Digital money|Dinero digital/,
     })
     .click();
-  await enterMovementAmount(page, amount);
   const classificationNames = {
     fixed: /Fixed|Fijo/,
     variable: /Variable/,
@@ -109,6 +108,7 @@ async function addMovement(
     .filter({ hasText: /Classification|Clasificación/ })
     .getByRole("button", { name: classificationNames[classification] })
     .click();
+  await enterMovementAmount(page, amount);
   await page.getByLabel(/Description|Descripción/).fill(category);
   await page
     .getByRole("button", { name: /Confirm transaction|Confirmar movimiento/ })
@@ -695,6 +695,8 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
   await page.getByRole("button", { name: /Income|Ingreso/ }).click();
   await expect(page.getByLabel(/Importe|Amount/)).toHaveCount(0);
   await page.getByRole("button", { name: /Cash|Efectivo/ }).click();
+  await expect(page.getByLabel(/Importe|Amount/)).toHaveCount(0);
+  await page.getByRole("button", { name: /Occasional|Eventual/ }).click();
   const amount = page.getByLabel(/Importe|Amount/);
   if (isMobile) {
     await expect(amount).toBeEditable();
@@ -756,6 +758,10 @@ test("la clasificación de un movimiento nuevo nunca se completa sola", async ({
     .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
     .click();
   await page.getByRole("button", { name: /Expense|Gasto/ }).click();
+  await expect(
+    page.locator(".segmented-field").filter({ hasText: /Money|Dinero/ }).locator("button[aria-pressed=true]"),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /Cash|Efectivo/ }).click();
   const classification = page
     .locator(".segmented-field")
     .filter({ hasText: /Classification|Clasificación/ });
@@ -1254,7 +1260,7 @@ test("Goals ubica cada objetivo únicamente por su fecha trimestral", async ({
   await expect(page.locator(".area-card", { hasText: "Estudios" })).toBeVisible();
 });
 
-test("movimientos usa botones contextuales y recuerda descripciones", async ({
+test("movimientos guía paso a paso y sugiere las descripciones más elegidas", async ({
   page,
 }) => {
   await onboard(page);
@@ -1262,56 +1268,47 @@ test("movimientos usa botones contextuales y recuerda descripciones", async ({
   await page
     .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
     .click();
-  await expect(page.getByLabel(/Type|Tipo/)).toHaveCount(0);
-  const typeButtons = page
-    .locator(".segmented-field")
-    .filter({ hasText: /Type|Tipo/ });
-  await expect(
-    typeButtons.getByRole("button", { name: /Income|Ingreso/ }),
-  ).toHaveAttribute("aria-pressed", "false");
+  const field = (name: RegExp) =>
+    page.locator(".segmented-field").filter({ hasText: name });
+  // La fecha va primero, arriba de Ingreso o Gasto.
+  const dateBox = await page.locator(".modal form > label").first().boundingBox();
+  const typeBox = await field(/Type|Tipo/).boundingBox();
+  await expect(page.locator(".modal form > label").first()).toContainText(/Date|Fecha/);
+  expect(dateBox!.y).toBeLessThan(typeBox!.y);
+  // Al principio sólo Ingreso o Gasto.
+  await expect(field(/Money|Dinero/)).toHaveCount(0);
+  await expect(field(/Classification|Clasificación/)).toHaveCount(0);
   await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
-  await typeButtons.getByRole("button", { name: /Income|Ingreso/ }).click();
-  // Recuerda el dinero usado la última vez, pero la clasificación la elige la persona.
+  await field(/Type|Tipo/).getByRole("button", { name: /Income|Ingreso/ }).click();
+  // Nada se completa con lo usado antes.
+  await expect(field(/Money|Dinero/).locator("button[aria-pressed=true]")).toHaveCount(0);
+  await expect(field(/Classification|Clasificación/)).toHaveCount(0);
+  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
+  await field(/Money|Dinero/).getByRole("button", { name: /Digital money|Dinero digital/ }).click();
   await expect(
-    page
-      .locator(".segmented-field")
-      .filter({ hasText: /Money|Dinero/ })
-      .getByRole("button", { name: /Digital money|Dinero digital/ }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page
-      .locator(".segmented-field")
-      .filter({ hasText: /Classification|Clasificación/ })
-      .getByRole("button", { name: /Occasional|Eventual/ }),
-  ).toHaveAttribute("aria-pressed", "false");
+    field(/Classification|Clasificación/).locator("button[aria-pressed=true]"),
+  ).toHaveCount(0);
+  await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
+  await field(/Classification|Clasificación/)
+    .getByRole("button", { name: /Occasional|Eventual/ })
+    .click();
   await expect(page.getByLabel(/Amount|Importe/)).toBeFocused();
   await page
     .getByRole("group", { name: /Usadas seguido|Frequently used/ })
     .getByRole("button", { name: "Honorarios" })
     .click();
   await expect(page.getByLabel(/Description|Descripción/)).toHaveValue("Honorarios");
+  // Elegir una sugerencia no cambia lo que la persona ya eligió.
   await expect(
-    page
-      .locator(".segmented-field")
-      .filter({ hasText: /Classification|Clasificación/ })
-      .getByRole("button", { name: /Variable/ }),
-  ).toBeVisible();
-  await expect(
-    page
-      .locator(".segmented-field")
-      .filter({ hasText: /Classification|Clasificación/ })
-      .getByRole("button", { name: /Occasional|Eventual/ }),
-  ).toBeVisible();
+    field(/Money|Dinero/).getByRole("button", { name: /Digital money|Dinero digital/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.locator("#transaction-description-history option[value='Honorarios']"),
   ).toHaveCount(1);
-  await typeButtons.getByRole("button", { name: /Expense|Gasto/ }).click();
-  await expect(
-    page
-      .locator(".segmented-field")
-      .filter({ hasText: /Classification|Clasificación/ })
-      .getByRole("button", { name: /Ant expense|Gasto hormiga/ }),
-  ).toBeVisible();
+  // Cambiar a Gasto vuelve a pedir dinero y clasificación.
+  await field(/Type|Tipo/).getByRole("button", { name: /Expense|Gasto/ }).click();
+  await expect(field(/Money|Dinero/).locator("button[aria-pressed=true]")).toHaveCount(0);
+  await expect(field(/Classification|Clasificación/)).toHaveCount(0);
 });
 
 test("Finance desglosa cada clasificacion por descripcion con el color del donut", async ({ page }) => {
@@ -1746,9 +1743,14 @@ test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar
   await reports.getByRole("button", { name: /Last 6 months|Últimos 6 meses/ }).click();
   await expect(reports.locator(".report-bar")).toHaveCount(6);
   await expect(reports.locator(".report-categories")).toContainText("Supermercado");
-  const pdf = page.waitForEvent("download");
   await reports.getByRole("button", { name: /Export PDF|Exportar PDF/ }).click();
+  const preview = page.getByRole("dialog");
+  await expect(preview.getByRole("heading", { name: /PDF preview|Vista previa del PDF/ })).toBeVisible();
+  await expect(preview.locator(".pdf-preview-pages img").first()).toBeVisible();
+  const pdf = page.waitForEvent("download");
+  await preview.getByRole("button", { name: /Download PDF|Descargar PDF/ }).click();
   expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(preview).toHaveCount(0);
 
   await page.getByRole("button", { name: /Settings|Configuración/ }).first().click();
   const backup = page.waitForEvent("download");

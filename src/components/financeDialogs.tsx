@@ -10,11 +10,7 @@ import {
   localDate,
 } from "../domain";
 import { calculateExpression } from "../calculator";
-import {
-  frequentDescriptions,
-  readMovementMemory,
-  rememberMovement,
-} from "../movementMemory";
+import { frequentDescriptions } from "../movementMemory";
 import { classificationLabel } from "../app/format";
 import { type Locale } from "../app/shared";
 import { DateInput, Modal } from "./ui";
@@ -40,22 +36,26 @@ export function MovementDialog({
   const [date, setDate] = useState(
     () => existing?.date ?? localDate(new Date()),
   );
-  const [classification, setClassification] =
-    useState<FinancialClassification | undefined>(existing?.classification);
+  const [classification, setClassification] = useState<
+    FinancialClassification | undefined
+  >(existing?.classification);
   const [amount, setAmount] = useState(
     existing ? String(existing.amountMinor / 100) : "",
   );
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [description, setDescription] = useState(existing?.description ?? "");
   const chooseType = (value: "income" | "expense") => {
+    if (value === type) return;
     setType(value);
-    if (existing) return;
-    // Nuevo movimiento: retoma sólo el tipo de dinero. La clasificación
-    // (fijo, variable…) la elige siempre la persona.
-    const memory = readMovementMemory(value);
-    if (memory.moneyKind) setMoneyKind((current) => current ?? memory.moneyKind);
-    if (value !== type) setClassification(undefined);
+    // Cada paso lo elige la persona: nada se completa con lo usado antes.
+    if (!existing) {
+      setMoneyKind(undefined);
+      setClassification(undefined);
+    }
   };
+  // El monto aparece recién cuando se eligió la clasificación (al editar un
+  // movimiento antiguo sin clasificación, se muestra igual).
+  const showAmount = Boolean(type && moneyKind && (classification || existing));
   const descriptions =
     useLiveQuery(() => db.financialTransactions.toArray(), []) ?? [];
   const descriptionOptions = [
@@ -66,7 +66,9 @@ export function MovementDialog({
     ),
   ];
   const suggestions =
-    type && !existing ? frequentDescriptions(descriptions, type, 6) : [];
+    type && !existing
+      ? frequentDescriptions(descriptions, type, 6, localDate(new Date()))
+      : [];
   const classifications: FinancialClassification[] =
     type === "income"
       ? ["fixed", "variable", "occasional"]
@@ -85,9 +87,8 @@ export function MovementDialog({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!type || !moneyKind) return;
+          if (!type || !moneyKind || !showAmount) return;
           const data = new FormData(event.currentTarget);
-          rememberMovement(type, { moneyKind });
           await db.financialTransactions.put({
             id: existing?.id ?? createId(),
             type,
@@ -104,7 +105,13 @@ export function MovementDialog({
           onClose();
         }}
       >
-        <h2>{existing ? tx(locale, "editMovement") : tx(locale, "newMovement")}</h2>
+        <h2>
+          {existing ? tx(locale, "editMovement") : tx(locale, "newMovement")}
+        </h2>
+        <label>
+          {tx(locale, "date")}
+          <DateInput value={date} onChange={setDate} />
+        </label>
         <fieldset className="segmented-field">
           <legend>{tx(locale, "type")}</legend>
           <div className="segmented-buttons">
@@ -140,27 +147,25 @@ export function MovementDialog({
           </fieldset>
         )}
         {type && moneyKind && (
+          <fieldset className="segmented-field">
+            <legend>{tx(locale, "classification")}</legend>
+            <div className="segmented-buttons classification-buttons">
+              {classifications.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={classification === value ? "active" : ""}
+                  aria-pressed={classification === value}
+                  onClick={() => setClassification(value)}
+                >
+                  {classificationLabel(locale, value)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {showAmount && (
           <>
-            <label>
-              {tx(locale, "date")}
-              <DateInput value={date} onChange={setDate} />
-            </label>
-            <fieldset className="segmented-field">
-              <legend>{tx(locale, "classification")}</legend>
-              <div className="segmented-buttons classification-buttons">
-                {classifications.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={classification === value ? "active" : ""}
-                    aria-pressed={classification === value}
-                    onClick={() => setClassification(value)}
-                  >
-                    {classificationLabel(locale, value)}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
             <label>
               {tx(locale, "amount")}
               <div className="amount-calculator-control">
@@ -214,9 +219,6 @@ export function MovementDialog({
                     className={description === item.description ? "active" : ""}
                     onClick={() => {
                       setDescription(item.description);
-                      if (item.classification && classifications.includes(item.classification))
-                        setClassification(item.classification);
-                      if (item.moneyKind) setMoneyKind(item.moneyKind);
                     }}
                   >
                     {item.description}
@@ -230,7 +232,10 @@ export function MovementDialog({
           <button type="button" className="ghost" onClick={onClose}>
             {tx(locale, "cancel")}
           </button>
-          <button className="primary" disabled={!type || !moneyKind}>
+          <button
+            className="primary"
+            disabled={!type || !moneyKind || !showAmount}
+          >
             {tx(locale, "confirmMovement")}
           </button>
         </footer>
@@ -282,21 +287,40 @@ export function CalculatorDialog({
     if (key === "⌫") return setExpression((value) => value.slice(0, -1));
     if (key === "()") {
       return setExpression((value) => {
-        const opens = [...value].filter((character) => character === "(").length;
-        const closes = [...value].filter((character) => character === ")").length;
+        const opens = [...value].filter(
+          (character) => character === "(",
+        ).length;
+        const closes = [...value].filter(
+          (character) => character === ")",
+        ).length;
         const previous = value.trimEnd().at(-1);
-        const shouldOpen = opens === closes || previous === "(" || /[+−×÷]/.test(previous ?? "");
+        const shouldOpen =
+          opens === closes || previous === "(" || /[+−×÷]/.test(previous ?? "");
         return `${value}${shouldOpen ? "(" : ")"}`;
       });
     }
     setExpression((value) => `${value}${key}`);
   };
   const keys = [
-    "C", "()", "%", "÷",
-    "7", "8", "9", "×",
-    "4", "5", "6", "−",
-    "1", "2", "3", "+",
-    "0", ".", "⌫",
+    "C",
+    "()",
+    "%",
+    "÷",
+    "7",
+    "8",
+    "9",
+    "×",
+    "4",
+    "5",
+    "6",
+    "−",
+    "1",
+    "2",
+    "3",
+    "+",
+    "0",
+    ".",
+    "⌫",
   ];
 
   return (
@@ -326,14 +350,14 @@ export function CalculatorDialog({
             }
           }}
         />
-        {error && <small className="field-error">{tx(locale, "invalidCalculation")}</small>}
+        {error && (
+          <small className="field-error">
+            {tx(locale, "invalidCalculation")}
+          </small>
+        )}
         <div className="calculator-keys">
           {keys.map((key) => (
-            <button
-              type="button"
-              key={key}
-              onClick={() => appendKey(key)}
-            >
+            <button type="button" key={key} onClick={() => appendKey(key)}>
               {key}
             </button>
           ))}
@@ -401,7 +425,11 @@ export function InvestmentDialog({
           onClose();
         }}
       >
-        <h2>{existing ? tx(locale, "editInvestment") : tx(locale, "addInvestment")}</h2>
+        <h2>
+          {existing
+            ? tx(locale, "editInvestment")
+            : tx(locale, "addInvestment")}
+        </h2>
         <label>
           {tx(locale, "name")}
           <input required name="name" defaultValue={existing?.name} />
