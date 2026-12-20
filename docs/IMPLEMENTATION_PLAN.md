@@ -372,3 +372,5 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - R-111: movimientos paso a paso con sugerencias según uso reciente; PDF con
   vista previa, montos en una línea, clasificación de ingresos y 80/20 de
   gastos e ingresos (ADR-049).
+- R-112: sin teclado al abrir el formulario; 80/20 agrupado por concepto y eje
+  de dinero en el gráfico mensual del PDF (ADR-049, revisión).

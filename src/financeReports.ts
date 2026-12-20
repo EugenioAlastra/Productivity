@@ -21,10 +21,17 @@ export interface ClassificationShare {
   share: number;
 }
 
-/** The fewest movements that add up to `threshold` of the money (80/20). */
+/** One description with all its movements added up. */
+export interface ParetoEntry {
+  name: string;
+  totalMinor: number;
+  count: number;
+}
+
+/** The fewest descriptions that add up to `threshold` of the money (80/20). */
 export interface ParetoGroup {
-  items: FinancialTransaction[];
-  /** All movements of that type in the period. */
+  items: ParetoEntry[];
+  /** All descriptions of that type in the period. */
   totalCount: number;
   itemsMinor: number;
   totalMinor: number;
@@ -44,18 +51,34 @@ export interface PeriodReport {
 }
 
 /**
- * Pareto cut: the biggest movements, in order, until together they reach
- * `threshold` of the total. Usually few movements explain most of the money.
+ * Pareto cut: movements are grouped by description (like the category
+ * breakdown, so "Nafta" appears once with its total), then the biggest groups
+ * are taken in order until together they reach `threshold` of the money.
  */
-export function paretoGroup(items: FinancialTransaction[], threshold = 0.8): ParetoGroup {
-  const sorted = [...items].sort((a, b) => b.amountMinor - a.amountMinor);
-  const totalMinor = sorted.reduce((sum, item) => sum + item.amountMinor, 0);
-  const picked: FinancialTransaction[] = [];
+export function paretoGroup(
+  items: FinancialTransaction[],
+  fallback = "—",
+  threshold = 0.8,
+): ParetoGroup {
+  const byName = new Map<string, ParetoEntry>();
+  for (const item of items) {
+    const name = categoryName(item, fallback);
+    const key = name.toLocaleLowerCase();
+    const entry = byName.get(key) ?? { name, totalMinor: 0, count: 0 };
+    entry.totalMinor += item.amountMinor;
+    entry.count += 1;
+    byName.set(key, entry);
+  }
+  const sorted = [...byName.values()].sort(
+    (a, b) => b.totalMinor - a.totalMinor || a.name.localeCompare(b.name),
+  );
+  const totalMinor = sorted.reduce((sum, entry) => sum + entry.totalMinor, 0);
+  const picked: ParetoEntry[] = [];
   let itemsMinor = 0;
-  for (const item of sorted) {
+  for (const entry of sorted) {
     if (totalMinor <= 0 || itemsMinor >= totalMinor * threshold) break;
-    picked.push(item);
-    itemsMinor += item.amountMinor;
+    picked.push(entry);
+    itemsMinor += entry.totalMinor;
   }
   return { items: picked, totalCount: sorted.length, itemsMinor, totalMinor };
 }
@@ -176,8 +199,8 @@ export function periodReport(
     categories,
     byClassification: classificationShares(expenses),
     incomeByClassification: classificationShares(income),
-    largestExpenses: paretoGroup(expenses),
-    largestIncome: paretoGroup(income),
+    largestExpenses: paretoGroup(expenses, fallbackCategory),
+    largestIncome: paretoGroup(income, fallbackCategory),
   };
 }
 
@@ -219,4 +242,20 @@ export function compareMonths(
       };
     })
     .sort((x, y) => Math.abs(y.deltaMinor) - Math.abs(x.deltaMinor));
+}
+
+/**
+ * Round axis marks from 0 up to at least `max`, about `target` steps of
+ * 1, 2, 2.5 or 5 times a power of ten.
+ */
+export function axisTicks(max: number, target = 4): number[] {
+  if (!(max > 0)) return [0];
+  const raw = max / target;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const normalized = raw / magnitude;
+  const step =
+    (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10) *
+    magnitude;
+  const count = Math.max(1, Math.ceil(max / step - 1e-9));
+  return Array.from({ length: count + 1 }, (_, index) => index * step);
 }

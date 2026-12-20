@@ -103,6 +103,18 @@ export function FinanceReports({
         moneyShare,
       }),
     more: (count) => txf(locale, "moreMovements", { count }),
+    times: (count) =>
+      count === 1
+        ? tx(locale, "timesOne")
+        : txf(locale, "timesMany", { count }),
+    axisMoney: (minor) =>
+      `${currency} ${new Intl.NumberFormat(
+        locale === "es" ? "es-AR" : "en-US",
+        {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        },
+      ).format(minor / 100)}`,
     monthName: (key) => monthLabel(key, locale),
     classificationName,
     date: (value) => formatDate(value, locale),

@@ -31,3 +31,13 @@ mostraba sólo gastos y la lista de mayores gastos era un top 5 fijo.
 
 Hay un toque más para descargar el PDF. La vista previa usa la fuente del
 sistema en lugar de Helvetica, con diferencias mínimas de ancho.
+
+## Revisión (R-112)
+
+- Al abrir el formulario se enfoca el diálogo y no la fecha, para que el
+  teclado no aparezca: la fecha de hoy casi nunca se cambia.
+- El 80/20 agrupa por concepto (la misma descripción que usa «Gastos por
+  categoría», sin distinguir mayúsculas): cada concepto aparece una vez, con
+  su total y cuántas veces se registró.
+- El gráfico de ingresos y gastos por mes tiene un eje de dinero con valores
+  redondos (`axisTicks`) y líneas guía.

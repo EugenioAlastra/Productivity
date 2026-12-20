@@ -413,10 +413,13 @@ export function Modal({
   children,
   onClose,
   role = "dialog",
+  initialFocus = "first",
 }: {
   children: React.ReactNode;
   onClose: () => void;
   role?: "dialog" | "alertdialog";
+  /** "dialog" keeps the keyboard closed when the first field has a good default. */
+  initialFocus?: "first" | "dialog";
 }) {
   const ref = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
@@ -437,7 +440,7 @@ export function Modal({
       node.setAttribute("aria-labelledby", heading.id);
     }
     if (!node.contains(document.activeElement))
-      (focusableIn(node)[0] ?? node).focus();
+      ((initialFocus === "first" ? focusableIn(node)[0] : undefined) ?? node).focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (openModals[openModals.length - 1] !== node) return;
       if (event.key === "Escape") {
@@ -467,7 +470,7 @@ export function Modal({
       openModals.splice(openModals.indexOf(node), 1);
       if (opener?.isConnected) opener.focus();
     };
-  }, [headingId, opener]);
+  }, [headingId, opener, initialFocus]);
   // Rendered at the document root so no animated or transformed ancestor can
   // trap the fixed overlay inside its own box.
   return createPortal(
