@@ -369,3 +369,6 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - R-110: Hoy prioriza el registro (botón arriba, «Lo próximo» plegado con
   contadores) y la clasificación de movimientos nuevos no se completa sola
   (ADR-048).
+- R-111: movimientos paso a paso con sugerencias según uso reciente; PDF con
+  vista previa, montos en una línea, clasificación de ingresos y 80/20 de
+  gastos e ingresos (ADR-049).

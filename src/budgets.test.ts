@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Budget, FinancialTransaction } from "./domain";
 import { budgetStatus, RECURRING_PERIOD } from "./budgets";
-import { compareMonths, monthRange, periodReport, shiftMonth } from "./financeReports";
+import { compareMonths, monthRange, paretoGroup, periodReport, shiftMonth } from "./financeReports";
 
 const item = (
   date: string,
@@ -89,7 +89,40 @@ describe("reportes de gastos", () => {
     expect(report.categories[0]).toMatchObject({ name: "Super", totalMinor: 8_000, share: 0.8, perMonth: [0, 2_000, 6_000] });
     expect(report.categories[1].name).toBe("Sin descripción");
     expect(report.byClassification[0]).toMatchObject({ key: "variable", totalMinor: 8_000 });
-    expect(report.largest[0].amountMinor).toBe(6_000);
+    expect(report.largestExpenses.items[0].amountMinor).toBe(6_000);
+    expect(report.incomeByClassification).toEqual([
+      { key: "unclassified", totalMinor: 20_000, share: 1 },
+    ]);
+    expect(report.largestIncome.items.map((m) => m.amountMinor)).toEqual([20_000]);
+  });
+
+  it("clasifica ingresos aparte de los gastos", () => {
+    const report = periodReport(
+      [
+        item("2026-08-01", 30_000, { type: "income", classification: "fixed" }),
+        item("2026-08-02", 10_000, { type: "income", classification: "occasional" }),
+        item("2026-08-03", 5_000, { classification: "variable" }),
+      ],
+      "ARS",
+      "2026-08",
+      1,
+    );
+    expect(report.incomeByClassification).toEqual([
+      { key: "fixed", totalMinor: 30_000, share: 0.75 },
+      { key: "occasional", totalMinor: 10_000, share: 0.25 },
+    ]);
+    expect(report.byClassification).toEqual([
+      { key: "variable", totalMinor: 5_000, share: 1 },
+    ]);
+  });
+
+  it("80/20: los movimientos más grandes hasta llegar al 80% del dinero", () => {
+    const amounts = [50_000, 30_000, 5_000, 5_000, 4_000, 3_000, 2_000, 1_000];
+    const group = paretoGroup(amounts.map((amount, i) => item(`2026-08-0${i + 1}`, amount)));
+    expect(group.items.map((m) => m.amountMinor)).toEqual([50_000, 30_000]);
+    expect(group).toMatchObject({ totalCount: 8, itemsMinor: 80_000, totalMinor: 100_000 });
+    expect(paretoGroup([]).items).toEqual([]);
+    expect(paretoGroup([item("2026-08-01", 1_000)]).items).toHaveLength(1);
   });
 
   it("compara categorías entre dos meses", () => {

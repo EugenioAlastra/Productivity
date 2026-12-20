@@ -1,4 +1,9 @@
-import type { PeriodReport } from "./financeReports";
+import type { FinancialTransaction } from "./domain";
+import type {
+  ClassificationShare,
+  ParetoGroup,
+  PeriodReport,
+} from "./financeReports";
 
 export interface PdfPalette {
   bg: string;
@@ -24,9 +29,19 @@ export interface PdfLabels {
   categories: string;
   share: string;
   classifications: string;
-  largest: string;
+  largestExpenses: string;
+  largestIncome: string;
   noData: string;
   footer: string;
+  /** e.g. "3 of 20 expenses (15%) make up 80% of the money". */
+  paretoSummary: (
+    kind: "expense" | "income",
+    picked: number,
+    total: number,
+    countShare: number,
+    moneyShare: number,
+  ) => string;
+  more: (count: number) => string;
   monthName: (monthKey: string) => string;
   classificationName: (key: string) => string;
   date: (value: string) => string;
@@ -50,6 +65,387 @@ export function currentPalette(): PdfPalette {
   };
 }
 
+type Align = "left" | "right" | "center";
+
+/** The few drawing operations the report needs, in points on an A4 page. */
+export interface Painter {
+  readonly width: number;
+  readonly height: number;
+  addPage(): void;
+  pageCount(): number;
+  fill(color: string): void;
+  ink(color: string): void;
+  stroke(color: string): void;
+  rect(x: number, y: number, w: number, h: number): void;
+  roundedRect(x: number, y: number, w: number, h: number, r: number): void;
+  line(x1: number, y1: number, x2: number, y2: number): void;
+  font(size: number, bold?: boolean): void;
+  text(value: string, x: number, y: number, align?: Align): void;
+  textWidth(value: string): number;
+}
+
+const A4 = { width: 595.28, height: 841.89 };
+/** Most rows listed per 80/20 group before summarising the rest. */
+const PARETO_ROWS = 25;
+
+/** Draws the whole report on any painter: the same code feeds preview and PDF. */
+export function drawReport(
+  p: Painter,
+  report: PeriodReport,
+  palette: PdfPalette,
+  labels: PdfLabels,
+  money: (minor: number) => string,
+) {
+  const W = p.width;
+  const H = p.height;
+  const M = 36;
+  const gap = 10;
+  let y = M;
+
+  const paintPage = () => {
+    p.fill(palette.bg);
+    p.rect(0, 0, W, H);
+    p.ink(palette.muted);
+    p.font(8);
+    p.text(labels.footer, M, H - 18);
+    p.text(String(p.pageCount()), W - M, H - 18, "right");
+  };
+  const ensure = (needed: number) => {
+    if (y + needed <= H - 40) return;
+    p.addPage();
+    paintPage();
+    y = M;
+  };
+  const card = (
+    x: number,
+    top: number,
+    w: number,
+    h: number,
+    color = palette.surface,
+  ) => {
+    p.fill(color);
+    p.roundedRect(x, top, w, h, 10);
+  };
+  const heading = (value: string, space = 60) => {
+    ensure(space);
+    p.ink(palette.text);
+    p.font(13, true);
+    p.text(value, M, y + 12);
+    y += 24;
+  };
+  /** Draws on one line, shrinking the font until it fits `maxWidth`. */
+  const fitText = (
+    value: string,
+    x: number,
+    top: number,
+    maxWidth: number,
+    size: number,
+    bold = false,
+    align: Align = "left",
+  ) => {
+    let current = size;
+    p.font(current, bold);
+    while (current > 6 && p.textWidth(value) > maxWidth) {
+      current -= 0.25;
+      p.font(current, bold);
+    }
+    p.text(value, x, top, align);
+  };
+  /** Cuts long text with an ellipsis instead of wrapping it. */
+  const clip = (value: string, maxWidth: number) => {
+    if (p.textWidth(value) <= maxWidth) return value;
+    let cut = value;
+    while (cut.length > 1 && p.textWidth(`${cut}…`) > maxWidth)
+      cut = cut.slice(0, -1);
+    return `${cut.trimEnd()}…`;
+  };
+
+  paintPage();
+  // Encabezado
+  p.fill(palette.accent);
+  p.roundedRect(M, y, 6, 40, 3);
+  p.ink(palette.text);
+  p.font(22, true);
+  p.text(labels.title, M + 16, y + 18);
+  p.ink(palette.muted);
+  p.font(10);
+  p.text(labels.subtitle, M + 16, y + 36);
+  p.text(labels.generated, W - M, y + 18, "right");
+  y += 60;
+
+  // Indicadores: cada monto entra en una sola línea dentro de su tarjeta.
+  const kpis = [
+    [labels.income, money(report.incomeMinor), palette.positive],
+    [labels.expenses, money(report.expenseMinor), palette.negative],
+    [
+      labels.balance,
+      money(report.balanceMinor),
+      report.balanceMinor >= 0 ? palette.positive : palette.negative,
+    ],
+    [labels.average, money(report.averageExpenseMinor), palette.text],
+  ] as const;
+  const kw = (W - 2 * M - gap * 3) / 4;
+  kpis.forEach(([label, value, color], index) => {
+    const x = M + index * (kw + gap);
+    card(x, y, kw, 58);
+    p.ink(palette.muted);
+    fitText(label, x + 12, y + 20, kw - 24, 9);
+    p.ink(color);
+    fitText(value, x + 12, y + 42, kw - 24, 12.5, true);
+  });
+  y += 76;
+
+  // Barras por mes
+  heading(labels.byMonth, 230);
+  const chartH = 150;
+  card(M, y, W - 2 * M, chartH + 40);
+  const max = Math.max(
+    1,
+    ...report.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]),
+  );
+  const slot = (W - 2 * M - 40) / report.months.length;
+  const barW = Math.min(18, slot / 3);
+  report.months.forEach((month, index) => {
+    const cx = M + 20 + slot * index + slot / 2;
+    const base = y + 14 + chartH - 10;
+    const incomeH = ((chartH - 30) * month.incomeMinor) / max;
+    const expenseH = ((chartH - 30) * month.expenseMinor) / max;
+    p.fill(palette.positive);
+    if (incomeH > 0)
+      p.roundedRect(cx - barW - 2, base - incomeH, barW, incomeH, 3);
+    p.fill(palette.accent);
+    if (expenseH > 0) p.roundedRect(cx + 2, base - expenseH, barW, expenseH, 3);
+    p.ink(palette.muted);
+    p.font(8);
+    p.text(labels.monthName(month.month), cx, base + 14, "center");
+  });
+  p.fill(palette.positive);
+  p.rect(W - M - 150, y + 12, 8, 8);
+  p.fill(palette.accent);
+  p.rect(W - M - 80, y + 12, 8, 8);
+  p.ink(palette.muted);
+  p.font(8);
+  p.text(labels.income, W - M - 138, y + 19);
+  p.text(labels.expenses, W - M - 68, y + 19);
+  y += chartH + 56;
+
+  // Categorías
+  heading(labels.categories);
+  if (!report.categories.length) {
+    p.ink(palette.muted);
+    p.font(10);
+    p.text(labels.noData, M, y + 10);
+    y += 24;
+  }
+  for (const category of report.categories.slice(0, 14)) {
+    ensure(30);
+    card(M, y, W - 2 * M, 26);
+    p.ink(palette.text);
+    p.font(10);
+    p.text(clip(category.name, 175), M + 12, y + 17);
+    const barX = M + 200;
+    const barMax = W - 2 * M - 360;
+    p.fill(palette.surface2);
+    p.roundedRect(barX, y + 10, barMax, 6, 3);
+    p.fill(palette.accent);
+    p.roundedRect(barX, y + 10, Math.max(3, barMax * category.share), 6, 3);
+    p.ink(palette.muted);
+    p.text(
+      `${Math.round(category.share * 100)}%`,
+      barX + barMax + 30,
+      y + 17,
+      "right",
+    );
+    p.ink(palette.text);
+    fitText(
+      money(category.totalMinor),
+      W - M - 12,
+      y + 17,
+      110,
+      10,
+      true,
+      "right",
+    );
+    y += 31;
+  }
+  y += 8;
+
+  // Clasificaciones de gastos e ingresos
+  const classificationRow = (
+    title: string,
+    items: ClassificationShare[],
+    color: string,
+  ) => {
+    if (!items.length) return;
+    ensure(90);
+    p.ink(palette.muted);
+    p.font(10, true);
+    p.text(title, M, y + 10);
+    y += 18;
+    const shown = items.slice(0, 4);
+    const cw = (W - 2 * M - gap * (shown.length - 1)) / shown.length;
+    shown.forEach((item, index) => {
+      const x = M + index * (cw + gap);
+      card(x, y, cw, 52);
+      p.ink(palette.muted);
+      fitText(labels.classificationName(item.key), x + 12, y + 19, cw - 60, 9);
+      p.ink(color);
+      p.font(9, true);
+      p.text(`${Math.round(item.share * 100)}%`, x + cw - 12, y + 19, "right");
+      p.ink(palette.text);
+      fitText(money(item.totalMinor), x + 12, y + 39, cw - 24, 12, true);
+    });
+    y += 64;
+  };
+  if (report.byClassification.length || report.incomeByClassification.length) {
+    // Gastos e ingresos van juntos en la misma página.
+    const rows = [
+      report.byClassification,
+      report.incomeByClassification,
+    ].filter((items) => items.length).length;
+    heading(labels.classifications, 24 + rows * 82);
+    classificationRow(labels.expenses, report.byClassification, palette.accent);
+    classificationRow(
+      labels.income,
+      report.incomeByClassification,
+      palette.positive,
+    );
+    y += 4;
+  }
+
+  // Mayores gastos e ingresos: los pocos movimientos que suman el 80%.
+  const paretoList = (
+    kind: "expense" | "income",
+    title: string,
+    group: ParetoGroup,
+    color: string,
+  ) => {
+    if (!group.items.length) return;
+    heading(title, 90);
+    p.ink(palette.muted);
+    p.font(9);
+    p.text(
+      labels.paretoSummary(
+        kind,
+        group.items.length,
+        group.totalCount,
+        Math.round((group.items.length / group.totalCount) * 100),
+        Math.round((group.itemsMinor / group.totalMinor) * 100),
+      ),
+      M,
+      y + 6,
+    );
+    y += 18;
+    const rows: FinancialTransaction[] = group.items.slice(0, PARETO_ROWS);
+    for (const item of rows) {
+      ensure(24);
+      p.ink(palette.muted);
+      p.font(9.5);
+      p.text(labels.date(item.date), M + 4, y + 12);
+      p.ink(palette.text);
+      p.text(
+        clip(
+          item.description?.trim() ||
+            labels.classificationName(item.classification ?? "unclassified"),
+          W - 2 * M - 230,
+        ),
+        M + 90,
+        y + 12,
+      );
+      p.ink(color);
+      fitText(
+        money(item.amountMinor),
+        W - M - 4,
+        y + 12,
+        120,
+        9.5,
+        true,
+        "right",
+      );
+      p.stroke(palette.surface2);
+      p.line(M, y + 19, W - M, y + 19);
+      y += 24;
+    }
+    if (group.items.length > rows.length) {
+      ensure(20);
+      p.ink(palette.muted);
+      p.font(9);
+      p.text(labels.more(group.items.length - rows.length), M + 4, y + 12);
+      y += 20;
+    }
+    y += 10;
+  };
+  paretoList(
+    "expense",
+    labels.largestExpenses,
+    report.largestExpenses,
+    palette.negative,
+  );
+  paretoList(
+    "income",
+    labels.largestIncome,
+    report.largestIncome,
+    palette.positive,
+  );
+}
+
+/** Canvas pages for the on-screen preview (works where PDFs can't be embedded). */
+export function renderReportPreview(
+  report: PeriodReport,
+  palette: PdfPalette,
+  labels: PdfLabels,
+  money: (minor: number) => string,
+  scale = 2,
+): HTMLCanvasElement[] {
+  const pages: CanvasRenderingContext2D[] = [];
+  let ctx!: CanvasRenderingContext2D;
+  let size = 10;
+  let bold = false;
+  const newPage = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(A4.width * scale);
+    canvas.height = Math.round(A4.height * scale);
+    ctx = canvas.getContext("2d")!;
+    ctx.scale(scale, scale);
+    ctx.font = `${bold ? "bold " : ""}${size}px Helvetica, Arial, sans-serif`;
+    pages.push(ctx);
+  };
+  newPage();
+  const painter: Painter = {
+    ...A4,
+    addPage: newPage,
+    pageCount: () => pages.length,
+    fill: (color) => (ctx.fillStyle = color),
+    ink: (color) => (ctx.fillStyle = color),
+    stroke: (color) => (ctx.strokeStyle = color),
+    rect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
+    roundedRect: (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+      ctx.fill();
+    },
+    line: (x1, y1, x2, y2) => {
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    },
+    font: (next, nextBold = false) => {
+      size = next;
+      bold = nextBold;
+      ctx.font = `${bold ? "bold " : ""}${size}px Helvetica, Arial, sans-serif`;
+    },
+    text: (value, x, y, align = "left") => {
+      ctx.textAlign = align;
+      ctx.fillText(value, x, y);
+    },
+    textWidth: (value) => ctx.measureText(value).width,
+  };
+  drawReport(painter, report, palette, labels, money);
+  return pages.map((page) => page.canvas);
+}
+
 /** Builds the PDF with the app's look (dark surfaces, gold accent) and downloads it. */
 export async function exportReportPdf(
   report: PeriodReport,
@@ -60,181 +456,37 @@ export async function exportReportPdf(
 ) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  const M = 36;
-  let y = M;
-
-  const fill = (color: string) => doc.setFillColor(color);
-  const text = (color: string) => doc.setTextColor(color);
-  const paintPage = () => {
-    fill(palette.bg);
-    doc.rect(0, 0, W, H, "F");
-    text(palette.muted);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.text(labels.footer, M, H - 18);
-    doc.text(String(doc.getNumberOfPages()), W - M, H - 18, { align: "right" });
+  const painter: Painter = {
+    width: doc.internal.pageSize.getWidth(),
+    height: doc.internal.pageSize.getHeight(),
+    addPage: () => void doc.addPage(),
+    pageCount: () => doc.getNumberOfPages(),
+    fill: (color) => void doc.setFillColor(color),
+    ink: (color) => void doc.setTextColor(color),
+    stroke: (color) => void doc.setDrawColor(color),
+    rect: (x, y, w, h) => void doc.rect(x, y, w, h, "F"),
+    roundedRect: (x, y, w, h, r) =>
+      void doc.roundedRect(
+        x,
+        y,
+        w,
+        h,
+        Math.min(r, w / 2, h / 2),
+        Math.min(r, w / 2, h / 2),
+        "F",
+      ),
+    line: (x1, y1, x2, y2) => {
+      doc.setLineWidth(0.6);
+      doc.line(x1, y1, x2, y2);
+    },
+    font: (size, bold = false) => {
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(size);
+    },
+    text: (value, x, y, align = "left") =>
+      void doc.text(value, x, y, { align }),
+    textWidth: (value) => doc.getTextWidth(value),
   };
-  const ensure = (needed: number) => {
-    if (y + needed <= H - 40) return;
-    doc.addPage();
-    paintPage();
-    y = M;
-  };
-  const card = (x: number, top: number, w: number, h: number, color = palette.surface) => {
-    fill(color);
-    doc.roundedRect(x, top, w, h, 10, 10, "F");
-  };
-  const heading = (value: string) => {
-    ensure(40);
-    text(palette.text);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.text(value, M, y + 12);
-    y += 24;
-  };
-
-  paintPage();
-  // Encabezado
-  fill(palette.accent);
-  doc.roundedRect(M, y, 6, 40, 3, 3, "F");
-  text(palette.text);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.text(labels.title, M + 16, y + 18);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  text(palette.muted);
-  doc.text(labels.subtitle, M + 16, y + 36);
-  doc.text(labels.generated, W - M, y + 18, { align: "right" });
-  y += 60;
-
-  // Indicadores
-  const kpis = [
-    [labels.income, money(report.incomeMinor), palette.positive],
-    [labels.expenses, money(report.expenseMinor), palette.negative],
-    [labels.balance, money(report.balanceMinor), report.balanceMinor >= 0 ? palette.positive : palette.negative],
-    [labels.average, money(report.averageExpenseMinor), palette.text],
-  ] as const;
-  const gap = 10;
-  const kw = (W - 2 * M - gap * 3) / 4;
-  kpis.forEach(([label, value, color], index) => {
-    const x = M + index * (kw + gap);
-    card(x, y, kw, 58);
-    text(palette.muted);
-    doc.setFontSize(9);
-    doc.text(label, x + 12, y + 20);
-    text(color);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12.5);
-    doc.text(value, x + 12, y + 42, { maxWidth: kw - 20 });
-    doc.setFont("helvetica", "normal");
-  });
-  y += 76;
-
-  // Barras por mes
-  heading(labels.byMonth);
-  const chartH = 150;
-  card(M, y, W - 2 * M, chartH + 40);
-  const max = Math.max(1, ...report.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]));
-  const slot = (W - 2 * M - 40) / report.months.length;
-  const barW = Math.min(18, slot / 3);
-  report.months.forEach((month, index) => {
-    const cx = M + 20 + slot * index + slot / 2;
-    const base = y + 14 + chartH - 10;
-    const incomeH = ((chartH - 30) * month.incomeMinor) / max;
-    const expenseH = ((chartH - 30) * month.expenseMinor) / max;
-    fill(palette.positive);
-    if (incomeH > 0) doc.roundedRect(cx - barW - 2, base - incomeH, barW, incomeH, 3, 3, "F");
-    fill(palette.accent);
-    if (expenseH > 0) doc.roundedRect(cx + 2, base - expenseH, barW, expenseH, 3, 3, "F");
-    text(palette.muted);
-    doc.setFontSize(8);
-    doc.text(labels.monthName(month.month), cx, base + 14, { align: "center" });
-  });
-  // Leyenda
-  fill(palette.positive);
-  doc.rect(W - M - 150, y + 12, 8, 8, "F");
-  fill(palette.accent);
-  doc.rect(W - M - 80, y + 12, 8, 8, "F");
-  text(palette.muted);
-  doc.setFontSize(8);
-  doc.text(labels.income, W - M - 138, y + 19);
-  doc.text(labels.expenses, W - M - 68, y + 19);
-  y += chartH + 56;
-
-  // Categorías
-  heading(labels.categories);
-  if (!report.categories.length) {
-    text(palette.muted);
-    doc.setFontSize(10);
-    doc.text(labels.noData, M, y + 10);
-    y += 24;
-  }
-  for (const category of report.categories.slice(0, 14)) {
-    ensure(30);
-    card(M, y, W - 2 * M, 26, palette.surface);
-    text(palette.text);
-    doc.setFontSize(10);
-    doc.text(category.name, M + 12, y + 17, { maxWidth: 170 });
-    const barX = M + 200;
-    const barMax = W - 2 * M - 360;
-    fill(palette.surface2);
-    doc.roundedRect(barX, y + 10, barMax, 6, 3, 3, "F");
-    fill(palette.accent);
-    doc.roundedRect(barX, y + 10, Math.max(3, barMax * category.share), 6, 3, 3, "F");
-    text(palette.muted);
-    doc.text(`${Math.round(category.share * 100)}%`, barX + barMax + 30, y + 17, { align: "right" });
-    text(palette.text);
-    doc.setFont("helvetica", "bold");
-    doc.text(money(category.totalMinor), W - M - 12, y + 17, { align: "right" });
-    doc.setFont("helvetica", "normal");
-    y += 31;
-  }
-  y += 8;
-
-  // Clasificaciones
-  if (report.byClassification.length) {
-    heading(labels.classifications);
-    const cw = (W - 2 * M - gap * 2) / 3;
-    report.byClassification.slice(0, 3).forEach((item, index) => {
-      const x = M + index * (cw + gap);
-      card(x, y, cw, 52);
-      text(palette.muted);
-      doc.setFontSize(9);
-      doc.text(labels.classificationName(item.key), x + 12, y + 19);
-      text(palette.text);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.text(money(item.totalMinor), x + 12, y + 39);
-      doc.setFont("helvetica", "normal");
-      text(palette.accent);
-      doc.setFontSize(9);
-      doc.text(`${Math.round(item.share * 100)}%`, x + cw - 12, y + 19, { align: "right" });
-    });
-    y += 70;
-  }
-
-  // Mayores gastos
-  if (report.largest.length) {
-    heading(labels.largest);
-    for (const item of report.largest) {
-      ensure(24);
-      doc.setFont("helvetica", "normal");
-      text(palette.muted);
-      doc.setFontSize(9.5);
-      doc.text(labels.date(item.date), M + 4, y + 12);
-      text(palette.text);
-      doc.text(item.description?.trim() || labels.classificationName(item.classification ?? "unclassified"), M + 90, y + 12, { maxWidth: 280 });
-      doc.setFont("helvetica", "bold");
-      doc.text(money(item.amountMinor), W - M - 4, y + 12, { align: "right" });
-      doc.setFont("helvetica", "normal");
-      doc.setDrawColor(palette.surface2);
-      doc.line(M, y + 19, W - M, y + 19);
-      y += 24;
-    }
-  }
-
+  drawReport(painter, report, palette, labels, money);
   doc.save(fileName);
 }

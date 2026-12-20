@@ -1743,9 +1743,14 @@ test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar
   await reports.getByRole("button", { name: /Last 6 months|Últimos 6 meses/ }).click();
   await expect(reports.locator(".report-bar")).toHaveCount(6);
   await expect(reports.locator(".report-categories")).toContainText("Supermercado");
-  const pdf = page.waitForEvent("download");
   await reports.getByRole("button", { name: /Export PDF|Exportar PDF/ }).click();
+  const preview = page.getByRole("dialog");
+  await expect(preview.getByRole("heading", { name: /PDF preview|Vista previa del PDF/ })).toBeVisible();
+  await expect(preview.locator(".pdf-preview-pages img").first()).toBeVisible();
+  const pdf = page.waitForEvent("download");
+  await preview.getByRole("button", { name: /Download PDF|Descargar PDF/ }).click();
   expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(preview).toHaveCount(0);
 
   await page.getByRole("button", { name: /Settings|Configuración/ }).first().click();
   const backup = page.waitForEvent("download");

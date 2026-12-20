@@ -15,6 +15,21 @@ export interface CategoryTrend {
   perMonth: number[];
 }
 
+export interface ClassificationShare {
+  key: FinancialClassification | "unclassified";
+  totalMinor: number;
+  share: number;
+}
+
+/** The fewest movements that add up to `threshold` of the money (80/20). */
+export interface ParetoGroup {
+  items: FinancialTransaction[];
+  /** All movements of that type in the period. */
+  totalCount: number;
+  itemsMinor: number;
+  totalMinor: number;
+}
+
 export interface PeriodReport {
   months: MonthTotals[];
   incomeMinor: number;
@@ -22,8 +37,39 @@ export interface PeriodReport {
   averageExpenseMinor: number;
   balanceMinor: number;
   categories: CategoryTrend[];
-  byClassification: { key: FinancialClassification | "unclassified"; totalMinor: number; share: number }[];
-  largest: FinancialTransaction[];
+  byClassification: ClassificationShare[];
+  incomeByClassification: ClassificationShare[];
+  largestExpenses: ParetoGroup;
+  largestIncome: ParetoGroup;
+}
+
+/**
+ * Pareto cut: the biggest movements, in order, until together they reach
+ * `threshold` of the total. Usually few movements explain most of the money.
+ */
+export function paretoGroup(items: FinancialTransaction[], threshold = 0.8): ParetoGroup {
+  const sorted = [...items].sort((a, b) => b.amountMinor - a.amountMinor);
+  const totalMinor = sorted.reduce((sum, item) => sum + item.amountMinor, 0);
+  const picked: FinancialTransaction[] = [];
+  let itemsMinor = 0;
+  for (const item of sorted) {
+    if (totalMinor <= 0 || itemsMinor >= totalMinor * threshold) break;
+    picked.push(item);
+    itemsMinor += item.amountMinor;
+  }
+  return { items: picked, totalCount: sorted.length, itemsMinor, totalMinor };
+}
+
+function classificationShares(items: FinancialTransaction[]): ClassificationShare[] {
+  const total = items.reduce((sum, item) => sum + item.amountMinor, 0);
+  const totals = new Map<FinancialClassification | "unclassified", number>();
+  for (const item of items) {
+    const key = item.classification ?? "unclassified";
+    totals.set(key, (totals.get(key) ?? 0) + item.amountMinor);
+  }
+  return [...totals.entries()]
+    .map(([key, totalMinor]) => ({ key, totalMinor, share: total ? totalMinor / total : 0 }))
+    .sort((a, b) => b.totalMinor - a.totalMinor);
 }
 
 export function shiftMonth(monthKey: string, delta: number) {
@@ -115,14 +161,12 @@ export function periodReport(
       };
     })
     .sort((a, b) => b.totalMinor - a.totalMinor);
-  const classificationTotals = new Map<FinancialClassification | "unclassified", number>();
-  for (const month of months)
-    for (const [key, value] of Object.entries(month.byClassification))
-      classificationTotals.set(
-        key as FinancialClassification | "unclassified",
-        (classificationTotals.get(key as FinancialClassification) ?? 0) + (value ?? 0),
-      );
   const monthKeys = new Set(months.map((month) => month.month));
+  const inPeriod = transactions.filter(
+    (item) => item.currency === currency && monthKeys.has(item.date.slice(0, 7)),
+  );
+  const expenses = inPeriod.filter((item) => item.type === "expense");
+  const income = inPeriod.filter((item) => item.type === "income");
   return {
     months,
     incomeMinor,
@@ -130,22 +174,10 @@ export function periodReport(
     averageExpenseMinor: Math.round(expenseMinor / Math.max(1, monthsCount)),
     balanceMinor: incomeMinor - expenseMinor,
     categories,
-    byClassification: [...classificationTotals.entries()]
-      .map(([key, totalMinor]) => ({
-        key,
-        totalMinor,
-        share: expenseMinor ? totalMinor / expenseMinor : 0,
-      }))
-      .sort((a, b) => b.totalMinor - a.totalMinor),
-    largest: transactions
-      .filter(
-        (item) =>
-          item.type === "expense" &&
-          item.currency === currency &&
-          monthKeys.has(item.date.slice(0, 7)),
-      )
-      .sort((a, b) => b.amountMinor - a.amountMinor)
-      .slice(0, 5),
+    byClassification: classificationShares(expenses),
+    incomeByClassification: classificationShares(income),
+    largestExpenses: paretoGroup(expenses),
+    largestIncome: paretoGroup(income),
   };
 }
 

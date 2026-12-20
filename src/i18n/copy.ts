@@ -414,6 +414,13 @@ export const copy = {
     overdueCount: "Vencidos: {count}",
     upcomingCount: "Por vencer: {count}",
     noDeadlines: "Sin vencimientos cercanos",
+    pdfPreview: "Vista previa del PDF",
+    downloadPdf: "Descargar PDF",
+    largestIncome: "Mayores ingresos",
+    paretoExpenses: "{picked} de {total} gastos ({countShare}%) suman el {moneyShare}% de lo gastado.",
+    paretoIncome: "{picked} de {total} ingresos ({countShare}%) suman el {moneyShare}% de lo ingresado.",
+    moreMovements: "y {count} más",
+    pdfPreviewPage: "Página {page} de {pages}",
   },
   en: {
     today: "Today",
@@ -827,6 +834,13 @@ export const copy = {
     overdueCount: "Overdue: {count}",
     upcomingCount: "Due soon: {count}",
     noDeadlines: "No deadlines coming up",
+    pdfPreview: "PDF preview",
+    downloadPdf: "Download PDF",
+    largestIncome: "Largest income",
+    paretoExpenses: "{picked} of {total} expenses ({countShare}%) make up {moneyShare}% of what you spent.",
+    paretoIncome: "{picked} of {total} income entries ({countShare}%) make up {moneyShare}% of what came in.",
+    moreMovements: "and {count} more",
+    pdfPreviewPage: "Page {page} of {pages}",
   },
 } as const;
 export type CopyKey = keyof typeof copy.es;
