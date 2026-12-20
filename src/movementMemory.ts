@@ -61,7 +61,6 @@ const MEMORY_KEY = "productivity:last-movement";
 
 export interface MovementMemory {
   moneyKind?: MoneyKind;
-  classification?: FinancialClassification;
 }
 
 export function readMovementMemory(
@@ -69,7 +68,9 @@ export function readMovementMemory(
 ): MovementMemory {
   try {
     const stored = JSON.parse(localStorage.getItem(MEMORY_KEY) ?? "{}");
-    return stored?.[type] ?? {};
+    const moneyKind = stored?.[type]?.moneyKind;
+    // Sólo el tipo de dinero: la clasificación nunca se completa sola.
+    return moneyKind === "cash" || moneyKind === "digital" ? { moneyKind } : {};
   } catch {
     return {};
   }

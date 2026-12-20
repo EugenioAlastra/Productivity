@@ -366,3 +366,6 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
   respetado (ADR-047).
 - R-109: análisis de gastos arriba de Movimientos y cambio de sección
   deslizante con menú fijo (ADR-047, revisión).
+- R-110: Hoy prioriza el registro (botón arriba, «Lo próximo» plegado con
+  contadores) y la clasificación de movimientos nuevos no se completa sola
+  (ADR-048).

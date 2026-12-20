@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FinancialTransaction, Habit, Project } from "./domain";
-import { nextActions } from "./nextActions";
+import { goalDeadlineCounts, nextActions } from "./nextActions";
 
 const habit = (name: string): Habit => ({
   id: name,
@@ -73,5 +73,25 @@ describe("lo próximo", () => {
     expect(
       nextActions({ ...base, goals: [goal("x", "2026-08-01", true)] }),
     ).toEqual([{ kind: "allDone" }]);
+  });
+});
+
+describe("resumen de vencimientos", () => {
+  it("cuenta vencidos y próximos sin contar cumplidos, archivados ni lejanos", () => {
+    const archived = { ...goal("arch", "2026-08-01"), archived: true };
+    expect(
+      goalDeadlineCounts(
+        [
+          goal("vencido", "2026-08-01"),
+          goal("vencido2", "2026-08-09"),
+          goal("hoy", "2026-08-10"),
+          goal("semana", "2026-08-17"),
+          goal("lejos", "2026-08-18"),
+          goal("hecho", "2026-08-01", true),
+          archived,
+        ],
+        "2026-08-10",
+      ),
+    ).toEqual({ overdue: 2, upcoming: 2 });
   });
 });

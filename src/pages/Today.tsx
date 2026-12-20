@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { ArrowRight, CirclePlus, Palmtree, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  CirclePlus,
+  Palmtree,
+  Sparkles,
+} from "lucide-react";
 import {
   type Area,
   type FinancialTransaction,
@@ -15,7 +21,12 @@ import {
   restPeriodFor,
   shouldOfferLegacyFinanceReset,
 } from "../domain";
-import { type NextAction, nextActions } from "../nextActions";
+import {
+  type GoalDeadlineCounts,
+  type NextAction,
+  goalDeadlineCounts,
+  nextActions,
+} from "../nextActions";
 import { habitStreak } from "../habitAnalytics";
 import { formatLongDate, moneyFormatter } from "../app/format";
 import {
@@ -75,8 +86,7 @@ export function Today({
   );
   const isCompletedToday = (habit: Habit) =>
     logs.some(
-      (log) =>
-        log.habitId === habit.id && log.date === today && log.completed,
+      (log) => log.habitId === habit.id && log.date === today && log.completed,
     );
   const logFor = (habit: Habit) =>
     logs.find((log) => log.habitId === habit.id && log.date === today);
@@ -104,11 +114,15 @@ export function Today({
     accountCreatedAt,
   );
   const money = moneyFormatter(locale, profile.currency ?? "ARS");
-  const activeAreaMetrics = areas
-    .map((area) => ({
-      area,
-      ...areaMetric(area, projects, quarter, new Date()),
-    }));
+  const quarterGoals = projects.filter((project) =>
+    (project.quarterIds ?? []).length
+      ? project.quarterIds?.includes(quarter.id)
+      : project.endDate >= quarter.startsAt,
+  );
+  const activeAreaMetrics = areas.map((area) => ({
+    area,
+    ...areaMetric(area, projects, quarter, new Date()),
+  }));
   return (
     <>
       <header className="page-header compact-header">
@@ -118,6 +132,12 @@ export function Today({
             {tx(locale, "hello")}, {profile.nickname}.
           </h1>
           <p>{tx(locale, "dayState")}</p>
+        </div>
+        <div className="today-quick-actions">
+          <button type="button" className="primary" onClick={onManual}>
+            <CirclePlus />
+            {tx(locale, "addTransaction")}
+          </button>
         </div>
       </header>
       {restToday && (
@@ -132,14 +152,20 @@ export function Today({
             type="button"
             className="text-button"
             onClick={() =>
-              void runWithUndo(locale, tx(locale, "restEndedToast"), async () => {
-                const yesterday = new Date(`${today}T12:00:00`);
-                yesterday.setDate(yesterday.getDate() - 1);
-                const end = localDate(yesterday);
-                if (restToday.startDate > end) await db.restPeriods.delete(restToday.id);
-                else await db.restPeriods.update(restToday.id, { endDate: end });
-                return () => db.restPeriods.put(restToday);
-              })
+              void runWithUndo(
+                locale,
+                tx(locale, "restEndedToast"),
+                async () => {
+                  const yesterday = new Date(`${today}T12:00:00`);
+                  yesterday.setDate(yesterday.getDate() - 1);
+                  const end = localDate(yesterday);
+                  if (restToday.startDate > end)
+                    await db.restPeriods.delete(restToday.id);
+                  else
+                    await db.restPeriods.update(restToday.id, { endDate: end });
+                  return () => db.restPeriods.put(restToday);
+                },
+              )
             }
           >
             {tx(locale, "endRestToday")}
@@ -148,16 +174,13 @@ export function Today({
       )}
       <NextUp
         locale={locale}
+        counts={goalDeadlineCounts(quarterGoals, today)}
         actions={nextActions({
           today,
           areasCount: areas.length,
           habits,
           pendingHabits: restToday ? [] : pendingHabits,
-          goals: projects.filter((project) =>
-            (project.quarterIds ?? []).length
-              ? project.quarterIds?.includes(quarter.id)
-              : project.endDate >= quarter.startsAt,
-          ),
+          goals: quarterGoals,
           transactions: finances,
         })}
         onAction={(action) => {
@@ -176,10 +199,8 @@ export function Today({
             <div>
               <h2>{tx(locale, "habitsToday")}</h2>
               <small>
-                {
-                  completedHabits.length
-                }
-                /{scheduled.length} {tx(locale, "completed")}
+                {completedHabits.length}/{scheduled.length}{" "}
+                {tx(locale, "completed")}
               </small>
             </div>
             <StreakCounters
@@ -189,30 +210,30 @@ export function Today({
             />
           </div>
           <div className="today-habit-section">
-          {areas.map((area) => {
-            const areaHabits = pendingHabits.filter(
-              (habit) => habit.areaId === area.id,
-            );
-            if (!areaHabits.length) return null;
-            return (
-              <div className="habit-today-group" key={area.id}>
-                <h3>{area.name}</h3>
-                {areaHabits.map((habit) => (
-                  <HabitQuick
-                    key={habit.id}
-                    habit={habit}
-                    project={projects.find(
-                      (project) => project.id === habit.projectId,
-                    )}
-                    date={today}
-                    log={logFor(habit)}
-                    locale={locale}
-                    haptics={haptics}
-                  />
-                ))}
-              </div>
-            );
-          })}
+            {areas.map((area) => {
+              const areaHabits = pendingHabits.filter(
+                (habit) => habit.areaId === area.id,
+              );
+              if (!areaHabits.length) return null;
+              return (
+                <div className="habit-today-group" key={area.id}>
+                  <h3>{area.name}</h3>
+                  {areaHabits.map((habit) => (
+                    <HabitQuick
+                      key={habit.id}
+                      habit={habit}
+                      project={projects.find(
+                        (project) => project.id === habit.projectId,
+                      )}
+                      date={today}
+                      log={logFor(habit)}
+                      locale={locale}
+                      haptics={haptics}
+                    />
+                  ))}
+                </div>
+              );
+            })}
           </div>
           {completedHabits.length > 0 && (
             <div className="today-habit-section completed-habits-section">
@@ -263,7 +284,10 @@ export function Today({
             </button>
           )}
           {restDialog && (
-            <RestPeriodDialog locale={locale} onClose={() => setRestDialog(false)} />
+            <RestPeriodDialog
+              locale={locale}
+              onClose={() => setRestDialog(false)}
+            />
           )}
         </section>
         <section className="panel finance-summary">
@@ -295,10 +319,6 @@ export function Today({
             visible={offerLegacyFinanceReset}
           />
           <div className="toolbar-actions">
-            <button className="primary" onClick={onManual}>
-              <CirclePlus />
-              {tx(locale, "addTransaction")}
-            </button>
             <button
               className="text-button"
               onClick={() => onNavigate("finance")}
@@ -325,14 +345,25 @@ export function Today({
 function nextActionText(locale: Locale, action: NextAction) {
   switch (action.kind) {
     case "createArea":
-      return { title: tx(locale, "nextCreateArea"), cta: tx(locale, "addArea") };
+      return {
+        title: tx(locale, "nextCreateArea"),
+        cta: tx(locale, "addArea"),
+      };
     case "createHabit":
-      return { title: tx(locale, "nextCreateHabit"), cta: tx(locale, "startNow") };
+      return {
+        title: tx(locale, "nextCreateHabit"),
+        cta: tx(locale, "startNow"),
+      };
     case "createGoal":
-      return { title: tx(locale, "nextCreateGoal"), cta: tx(locale, "viewGoals") };
+      return {
+        title: tx(locale, "nextCreateGoal"),
+        cta: tx(locale, "viewGoals"),
+      };
     case "pendingHabits":
       return {
-        title: txf(locale, "nextPendingHabits", { count: String(action.count) }),
+        title: txf(locale, "nextPendingHabits", {
+          count: String(action.count),
+        }),
         detail: action.names.join(" · "),
         cta: tx(locale, "goToHabits"),
       };
@@ -354,7 +385,9 @@ function nextActionText(locale: Locale, action: NextAction) {
     case "logMoney":
       return {
         title: tx(locale, "nextLogMoney"),
-        detail: action.days ? txf(locale, "daysWithoutMovements", { days: String(action.days) }) : undefined,
+        detail: action.days
+          ? txf(locale, "daysWithoutMovements", { days: String(action.days) })
+          : undefined,
         cta: tx(locale, "logNow"),
       };
     case "allDone":
@@ -362,40 +395,92 @@ function nextActionText(locale: Locale, action: NextAction) {
   }
 }
 
+const SETUP_KINDS: NextAction["kind"][] = [
+  "createArea",
+  "createHabit",
+  "createGoal",
+];
+
 function NextUp({
   locale,
   actions,
+  counts,
   onAction,
 }: {
   locale: Locale;
   actions: NextAction[];
+  counts: GoalDeadlineCounts;
   onAction: (action: NextAction) => void;
 }) {
+  // Plegado por defecto para no empujar el registro hacia abajo; abierto
+  // mientras falten los primeros pasos de configuración, salvo que la
+  // persona lo pliegue.
+  const [userOpen, setUserOpen] = useState<boolean>();
+  const open =
+    userOpen ?? actions.some((action) => SETUP_KINDS.includes(action.kind));
   return (
-    <section className="panel next-up" aria-labelledby="next-up-title">
-      <h2 id="next-up-title">
+    <section
+      className={`panel next-up${open ? " open" : ""}`}
+      aria-labelledby="next-up-title"
+    >
+      <button
+        type="button"
+        className="next-up-toggle"
+        aria-expanded={open}
+        aria-controls="next-up-list"
+        onClick={() => setUserOpen(!open)}
+      >
         <Sparkles aria-hidden="true" />
-        {tx(locale, "nextUp")}
-      </h2>
-      <ul>
-        {actions.map((action, index) => {
-          const text = nextActionText(locale, action);
-          return (
-            <li key={`${action.kind}-${index}`} className={`next-up-item ${action.kind}`}>
-              <div>
-                <strong>{text.title}</strong>
-                {text.detail && <small>{text.detail}</small>}
-              </div>
-              {text.cta && (
-                <button type="button" className="ghost" onClick={() => onAction(action)}>
-                  {text.cta}
-                  <ArrowRight aria-hidden="true" />
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+        <span id="next-up-title" className="next-up-title">
+          {tx(locale, "nextUp")}
+        </span>
+        <span className="next-up-counts">
+          {counts.overdue > 0 && (
+            <span className="next-up-count overdue">
+              {txf(locale, "overdueCount", { count: String(counts.overdue) })}
+            </span>
+          )}
+          {counts.upcoming > 0 && (
+            <span className="next-up-count">
+              {txf(locale, "upcomingCount", { count: String(counts.upcoming) })}
+            </span>
+          )}
+          {!counts.overdue && !counts.upcoming && (
+            <span className="next-up-count calm">
+              {tx(locale, "noDeadlines")}
+            </span>
+          )}
+        </span>
+        <ChevronDown className="next-up-chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <ul id="next-up-list">
+          {actions.map((action, index) => {
+            const text = nextActionText(locale, action);
+            return (
+              <li
+                key={`${action.kind}-${index}`}
+                className={`next-up-item ${action.kind}`}
+              >
+                <div>
+                  <strong>{text.title}</strong>
+                  {text.detail && <small>{text.detail}</small>}
+                </div>
+                {text.cta && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => onAction(action)}
+                  >
+                    {text.cta}
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

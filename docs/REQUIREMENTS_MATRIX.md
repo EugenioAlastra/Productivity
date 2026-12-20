@@ -2,6 +2,7 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-110 | Solicitud 20/12/2026 | Hoy prioriza el registro: «Registrar movimiento» arriba sin desplazarse; «Lo próximo» plegado con vencidos y por vencer, se despliega al tocar; la clasificación de un movimiento nuevo no se completa sola | UX | R18 | Alta | VERIFICADO LOCALMENTE | `goalDeadlineCounts` con pruebas; memoria de movimiento sólo guarda el tipo de dinero; E2E | ADR-048 |
 | R-109 | Solicitud 14/12/2026 | Análisis de gastos (PDF) arriba de Movimientos en Finanzas; cambio de sección deslizante según dirección, con menú fijo e indicador que se desliza | UX | R18 | Media | VERIFICADO LOCALMENTE | View Transitions con dirección por orden de pestañas; páginas precargadas; 54 E2E | ADR-047 |
 | R-108 | Solicitud 14/12/2026 | Fluidez: transiciones entre secciones, diálogos animados, check animado y respuesta al tocar, respetando reducir movimiento | UX | R18 | Media | VERIFICADO LOCALMENTE | CSS gated por `prefers-reduced-motion` y `data-motion`; diálogos en portal; 54 E2E | ADR-047 |
 | R-107 | Solicitud 14/12/2026 | Deshacer en lugar de confirmar al eliminar, archivar, reabrir o reiniciar finanzas | UX y seguridad de datos | R18 | Alta | VERIFICADO LOCALMENTE | `runWithUndo` + `ToastHost`; E2E de archivar y eliminar movimiento con deshacer | ADR-046 |

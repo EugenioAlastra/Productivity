@@ -74,3 +74,26 @@ export function nextActions(input: NextActionInput, limit = 3): NextAction[] {
     actions.push({ kind: "logMoney", days: quietDays ?? 0 });
   return actions.length ? actions.slice(0, limit) : [{ kind: "allDone" }];
 }
+
+export interface GoalDeadlineCounts {
+  /** Open goals whose end date already passed. */
+  overdue: number;
+  /** Open goals due today or within the next `windowDays` days. */
+  upcoming: number;
+}
+
+/** Counts for the compact "Up next" summary on Today. */
+export function goalDeadlineCounts(
+  goals: Project[],
+  today: string,
+  windowDays = 7,
+): GoalDeadlineCounts {
+  let overdue = 0;
+  let upcoming = 0;
+  for (const goal of goals) {
+    if (goal.completed || goal.archived) continue;
+    if (goal.endDate < today) overdue += 1;
+    else if (daysBetween(today, goal.endDate) <= windowDays) upcoming += 1;
+  }
+  return { overdue, upcoming };
+}

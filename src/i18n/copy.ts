@@ -411,6 +411,9 @@ export const copy = {
     table_usdHoldings: "Ahorros en dólares",
     table_usdInvestments: "Inversiones",
     table_restPeriods: "Pausas de hábitos",
+    overdueCount: "Vencidos: {count}",
+    upcomingCount: "Por vencer: {count}",
+    noDeadlines: "Sin vencimientos cercanos",
   },
   en: {
     today: "Today",
@@ -821,6 +824,9 @@ export const copy = {
     table_usdHoldings: "USD savings",
     table_usdInvestments: "Investments",
     table_restPeriods: "Habit pauses",
+    overdueCount: "Overdue: {count}",
+    upcomingCount: "Due soon: {count}",
+    noDeadlines: "No deadlines coming up",
   },
 } as const;
 export type CopyKey = keyof typeof copy.es;
