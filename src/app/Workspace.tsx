@@ -207,7 +207,10 @@ export function Workspace({
     };
     const start = (
       document as Document & {
-        startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+        startViewTransition?: (callback: () => void) => {
+          finished: Promise<void>;
+          skipTransition: () => void;
+        };
       }
     ).startViewTransition;
     if (!start || !motionEnabled(profile)) {
@@ -218,8 +221,20 @@ export function Workspace({
     // changes stacking or containment the rest of the time.
     const root = document.documentElement;
     root.classList.add("navigating");
-    const transition = start.call(document, () => flushSync(update));
-    void transition.finished.finally(() => root.classList.remove("navigating"));
+    let updated = false;
+    const transition = start.call(document, () => {
+      updated = true;
+      flushSync(update);
+    });
+    // If the browser never captures a frame (background tab, throttled
+    // rendering), skip the animation so the section still changes.
+    const fallback = window.setTimeout(() => {
+      if (!updated) transition.skipTransition();
+    }, 350);
+    void transition.finished.finally(() => {
+      window.clearTimeout(fallback);
+      root.classList.remove("navigating");
+    });
   };
   // Load the other pages in the background so switching never shows an empty frame.
   useEffect(() => {

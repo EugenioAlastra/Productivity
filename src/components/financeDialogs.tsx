@@ -50,10 +50,11 @@ export function MovementDialog({
   const chooseType = (value: "income" | "expense") => {
     setType(value);
     if (existing) return;
-    // Nuevo movimiento: retoma la última elección para este tipo.
+    // Nuevo movimiento: retoma sólo el tipo de dinero. La clasificación
+    // (fijo, variable…) la elige siempre la persona.
     const memory = readMovementMemory(value);
     if (memory.moneyKind) setMoneyKind((current) => current ?? memory.moneyKind);
-    if (memory.classification) setClassification(memory.classification);
+    if (value !== type) setClassification(undefined);
   };
   const descriptions =
     useLiveQuery(() => db.financialTransactions.toArray(), []) ?? [];
@@ -86,7 +87,7 @@ export function MovementDialog({
           event.preventDefault();
           if (!type || !moneyKind) return;
           const data = new FormData(event.currentTarget);
-          rememberMovement(type, { moneyKind, classification });
+          rememberMovement(type, { moneyKind });
           await db.financialTransactions.put({
             id: existing?.id ?? createId(),
             type,

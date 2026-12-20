@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FinancialTransaction } from "./domain";
-import { frequentDescriptions } from "./movementMemory";
+import { frequentDescriptions, readMovementMemory } from "./movementMemory";
 
 const tx = (
   description: string,
@@ -49,5 +49,29 @@ describe("descripciones frecuentes", () => {
   it("ignora descripciones vacías y respeta el límite", () => {
     const items = ["a", "b", "c", "", "  "].map((d, i) => tx(d, `2026-08-0${i + 1}`));
     expect(frequentDescriptions(items, "expense", 2)).toHaveLength(2);
+  });
+});
+
+describe("memoria del último movimiento", () => {
+  it("retoma sólo el tipo de dinero, nunca la clasificación", () => {
+    const store = new Map<string, string>();
+    const previous = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => void store.set(key, value),
+      },
+    });
+    try {
+      store.set(
+        "productivity:last-movement",
+        JSON.stringify({ expense: { moneyKind: "cash", classification: "fixed" } }),
+      );
+      expect(readMovementMemory("expense")).toEqual({ moneyKind: "cash" });
+      expect(readMovementMemory("income")).toEqual({});
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: previous });
+    }
   });
 });

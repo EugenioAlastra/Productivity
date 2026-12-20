@@ -219,6 +219,8 @@ test("el onboarding crea un primer objetivo y hábitos opcionales", async ({
   await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
   await expect(page.locator(".habit-quick", { hasText: "Caminar" })).toBeVisible();
   await expect(page.locator(".habit-quick", { hasText: "Estirar" })).toBeVisible();
+  await page.locator(".next-up-toggle").click();
+  await expect(page.locator(".next-up-toggle")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".next-up")).toContainText(/2/);
   await page.getByRole("button", { name: /Goals|Objetivos/ }).last().click();
   await page.locator(".area-card", { hasText: "Salud" }).click();
@@ -647,11 +649,13 @@ test("Today conserva proporciones de escritorio y se apila sin desbordar", async
     expect(mobileFinance!.y).toBeLessThan(mobileOverall!.y);
     expect(mobileWheel!.width).toBeLessThanOrEqual(mobileOverall!.width);
     expect(Math.abs(mobileWheel!.width - mobileWheel!.height)).toBeLessThan(2);
-    await expect(
-      finance.getByRole("button", {
-        name: /Add transaction|Registrar movimiento/,
-      }),
-    ).toBeVisible();
+    const quickAdd = page.locator(".today-quick-actions").getByRole("button", {
+      name: /Add transaction|Registrar movimiento/,
+    });
+    await expect(quickAdd).toBeVisible();
+    const quickBox = await quickAdd.boundingBox();
+    expect(quickBox!.y).toBeLessThan(mobileHabits!.y);
+    expect(quickBox!.y + quickBox!.height).toBeLessThan(900 - 80);
   }
 });
 
@@ -741,6 +745,22 @@ test("Today registra finanzas manualmente y actualiza el mes", async ({
   );
   const metricWidths = metricLayout.map((item) => item.width);
   expect(Math.max(...metricWidths) - Math.min(...metricWidths)).toBeLessThan(2);
+});
+
+test("la clasificación de un movimiento nuevo nunca se completa sola", async ({
+  page,
+}) => {
+  await onboard(page);
+  await addMovement(page, "expense", "1500", "Alquiler", "fixed", "cash");
+  await page
+    .getByRole("button", { name: /Add transaction|Registrar movimiento/ })
+    .click();
+  await page.getByRole("button", { name: /Expense|Gasto/ }).click();
+  const classification = page
+    .locator(".segmented-field")
+    .filter({ hasText: /Classification|Clasificación/ });
+  await expect(classification).toBeVisible();
+  await expect(classification.locator("button[aria-pressed=true]")).toHaveCount(0);
 });
 
 test("usuarios nuevos comienzan en cero y los saldos existentes se conservan", async ({
@@ -1251,7 +1271,7 @@ test("movimientos usa botones contextuales y recuerda descripciones", async ({
   ).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByLabel(/Amount|Importe/)).toHaveCount(0);
   await typeButtons.getByRole("button", { name: /Income|Ingreso/ }).click();
-  // Recuerda el dinero y la clasificación usados la última vez para ingresos.
+  // Recuerda el dinero usado la última vez, pero la clasificación la elige la persona.
   await expect(
     page
       .locator(".segmented-field")
@@ -1263,7 +1283,7 @@ test("movimientos usa botones contextuales y recuerda descripciones", async ({
       .locator(".segmented-field")
       .filter({ hasText: /Classification|Clasificación/ })
       .getByRole("button", { name: /Occasional|Eventual/ }),
-  ).toHaveAttribute("aria-pressed", "true");
+  ).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByLabel(/Amount|Importe/)).toBeFocused();
   await page
     .getByRole("group", { name: /Usadas seguido|Frequently used/ })
@@ -1630,6 +1650,9 @@ test("móvil centra períodos y evita superponer controles fijos", async ({
   expect(overallBottom!.y + overallBottom!.height).toBeLessThanOrEqual(bottomNav!.y);
 
   const expectCentered = async (stripSelector: string) => {
+    // Espera a que termine el deslizamiento entre secciones: durante la
+    // transición todavía está la tira de la sección anterior.
+    await expect(page.locator("html")).not.toHaveClass(/navigating/);
     const strip = page.locator(stripSelector);
     const selected = strip.locator('[aria-current="date"]');
     await expect(selected).toBeVisible();
