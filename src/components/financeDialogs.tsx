@@ -83,7 +83,7 @@ export function MovementDialog({
       setClassification(undefined);
   }, [type, classification]);
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} initialFocus="dialog">
       <form
         onSubmit={async (event) => {
           event.preventDefault();

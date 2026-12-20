@@ -1,4 +1,4 @@
-import type { FinancialTransaction } from "./domain";
+import { axisTicks } from "./financeReports";
 import type {
   ClassificationShare,
   ParetoGroup,
@@ -42,6 +42,10 @@ export interface PdfLabels {
     moneyShare: number,
   ) => string;
   more: (count: number) => string;
+  /** "1 vez", "4 veces". */
+  times: (count: number) => string;
+  /** Short amount for the chart axis, e.g. "ARS 1,5 M". */
+  axisMoney: (minor: number) => string;
   monthName: (monthKey: string) => string;
   classificationName: (key: string) => string;
   date: (value: string) => string;
@@ -195,29 +199,52 @@ export function drawReport(
   });
   y += 76;
 
-  // Barras por mes
+  // Barras por mes, con el dinero en el eje vertical.
   heading(labels.byMonth, 230);
   const chartH = 150;
   card(M, y, W - 2 * M, chartH + 40);
-  const max = Math.max(
-    1,
-    ...report.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]),
+  const ticks = axisTicks(
+    Math.max(
+      0,
+      ...report.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]),
+    ),
   );
-  const slot = (W - 2 * M - 40) / report.months.length;
+  const top = ticks[ticks.length - 1] || 1;
+  const plotTop = y + 36;
+  const plotBottom = y + chartH + 6;
+  const plotLeft = M + 70;
+  const plotRight = W - M - 14;
+  ticks.forEach((tick) => {
+    const ty = plotBottom - ((plotBottom - plotTop) * tick) / top;
+    p.stroke(palette.surface2);
+    p.line(plotLeft - 4, ty, plotRight, ty);
+    p.ink(palette.muted);
+    fitText(
+      labels.axisMoney(tick),
+      plotLeft - 8,
+      ty + 3,
+      58,
+      7.5,
+      false,
+      "right",
+    );
+  });
+  const slot = (plotRight - plotLeft) / report.months.length;
   const barW = Math.min(18, slot / 3);
   report.months.forEach((month, index) => {
-    const cx = M + 20 + slot * index + slot / 2;
-    const base = y + 14 + chartH - 10;
-    const incomeH = ((chartH - 30) * month.incomeMinor) / max;
-    const expenseH = ((chartH - 30) * month.expenseMinor) / max;
+    const cx = plotLeft + slot * index + slot / 2;
+    const height = (value: number) => ((plotBottom - plotTop) * value) / top;
+    const incomeH = height(month.incomeMinor);
+    const expenseH = height(month.expenseMinor);
     p.fill(palette.positive);
     if (incomeH > 0)
-      p.roundedRect(cx - barW - 2, base - incomeH, barW, incomeH, 3);
+      p.roundedRect(cx - barW - 2, plotBottom - incomeH, barW, incomeH, 3);
     p.fill(palette.accent);
-    if (expenseH > 0) p.roundedRect(cx + 2, base - expenseH, barW, expenseH, 3);
+    if (expenseH > 0)
+      p.roundedRect(cx + 2, plotBottom - expenseH, barW, expenseH, 3);
     p.ink(palette.muted);
     p.font(8);
-    p.text(labels.monthName(month.month), cx, base + 14, "center");
+    p.text(labels.monthName(month.month), cx, plotBottom + 16, "center");
   });
   p.fill(palette.positive);
   p.rect(W - M - 150, y + 12, 8, 8);
@@ -336,25 +363,18 @@ export function drawReport(
       y + 6,
     );
     y += 18;
-    const rows: FinancialTransaction[] = group.items.slice(0, PARETO_ROWS);
-    for (const item of rows) {
+    const rows = group.items.slice(0, PARETO_ROWS);
+    for (const entry of rows) {
       ensure(24);
-      p.ink(palette.muted);
-      p.font(9.5);
-      p.text(labels.date(item.date), M + 4, y + 12);
       p.ink(palette.text);
-      p.text(
-        clip(
-          item.description?.trim() ||
-            labels.classificationName(item.classification ?? "unclassified"),
-          W - 2 * M - 230,
-        ),
-        M + 90,
-        y + 12,
-      );
+      p.font(9.5);
+      p.text(clip(entry.name, W - 2 * M - 250), M + 4, y + 12);
+      p.ink(palette.muted);
+      p.font(9);
+      p.text(labels.times(entry.count), W - M - 150, y + 12, "right");
       p.ink(color);
       fitText(
-        money(item.amountMinor),
+        money(entry.totalMinor),
         W - M - 4,
         y + 12,
         120,

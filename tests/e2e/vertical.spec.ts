@@ -1270,6 +1270,8 @@ test("movimientos guía paso a paso y sugiere las descripciones más elegidas", 
     .click();
   const field = (name: RegExp) =>
     page.locator(".segmented-field").filter({ hasText: name });
+  // Al abrir no se enfoca la fecha: el teclado no aparece.
+  await expect(page.locator(".modal")).toBeFocused();
   // La fecha va primero, arriba de Ingreso o Gasto.
   const dateBox = await page.locator(".modal form > label").first().boundingBox();
   const typeBox = await field(/Type|Tipo/).boundingBox();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Budget, FinancialTransaction } from "./domain";
 import { budgetStatus, RECURRING_PERIOD } from "./budgets";
-import { compareMonths, monthRange, paretoGroup, periodReport, shiftMonth } from "./financeReports";
+import { axisTicks, compareMonths, monthRange, paretoGroup, periodReport, shiftMonth } from "./financeReports";
 
 const item = (
   date: string,
@@ -89,11 +89,11 @@ describe("reportes de gastos", () => {
     expect(report.categories[0]).toMatchObject({ name: "Super", totalMinor: 8_000, share: 0.8, perMonth: [0, 2_000, 6_000] });
     expect(report.categories[1].name).toBe("Sin descripción");
     expect(report.byClassification[0]).toMatchObject({ key: "variable", totalMinor: 8_000 });
-    expect(report.largestExpenses.items[0].amountMinor).toBe(6_000);
+    expect(report.largestExpenses.items[0]).toEqual({ name: "Super", totalMinor: 8_000, count: 2 });
     expect(report.incomeByClassification).toEqual([
       { key: "unclassified", totalMinor: 20_000, share: 1 },
     ]);
-    expect(report.largestIncome.items.map((m) => m.amountMinor)).toEqual([20_000]);
+    expect(report.largestIncome.items.map((m) => m.totalMinor)).toEqual([20_000]);
   });
 
   it("clasifica ingresos aparte de los gastos", () => {
@@ -116,13 +116,26 @@ describe("reportes de gastos", () => {
     ]);
   });
 
-  it("80/20: los movimientos más grandes hasta llegar al 80% del dinero", () => {
-    const amounts = [50_000, 30_000, 5_000, 5_000, 4_000, 3_000, 2_000, 1_000];
-    const group = paretoGroup(amounts.map((amount, i) => item(`2026-08-0${i + 1}`, amount)));
-    expect(group.items.map((m) => m.amountMinor)).toEqual([50_000, 30_000]);
-    expect(group).toMatchObject({ totalCount: 8, itemsMinor: 80_000, totalMinor: 100_000 });
+  it("80/20: agrupa por descripción y toma las más grandes hasta el 80%", () => {
+    const group = paretoGroup([
+      item("2026-08-01", 30_000, { description: "Nafta" }),
+      item("2026-08-02", 20_000, { description: "nafta" }),
+      item("2026-08-03", 30_000, { description: "Mamá" }),
+      item("2026-08-04", 5_000, { description: "Café" }),
+      item("2026-08-05", 5_000, { description: "Café" }),
+      item("2026-08-06", 4_000, { description: "Farmacia" }),
+      item("2026-08-07", 3_000, { description: "Kiosco" }),
+      item("2026-08-08", 3_000, { description: "Diario" }),
+    ]);
+    expect(group.items).toEqual([
+      { name: "Nafta", totalMinor: 50_000, count: 2 },
+      { name: "Mamá", totalMinor: 30_000, count: 1 },
+    ]);
+    expect(group).toMatchObject({ totalCount: 6, itemsMinor: 80_000, totalMinor: 100_000 });
     expect(paretoGroup([]).items).toEqual([]);
-    expect(paretoGroup([item("2026-08-01", 1_000)]).items).toHaveLength(1);
+    expect(paretoGroup([item("2026-08-01", 1_000)], "Sin descripción").items).toEqual([
+      { name: "Sin descripción", totalMinor: 1_000, count: 1 },
+    ]);
   });
 
   it("compara categorías entre dos meses", () => {
@@ -140,5 +153,13 @@ describe("reportes de gastos", () => {
       { name: "Nafta", aMinor: 0, bMinor: 4_000, deltaMinor: 4_000, deltaPercent: null },
       { name: "Café", aMinor: 1_000, bMinor: 1_500, deltaMinor: 500, deltaPercent: 50 },
     ]);
+  });
+});
+
+describe("eje de dinero", () => {
+  it("marca valores redondos desde cero hasta cubrir el máximo", () => {
+    expect(axisTicks(162_140_503)).toEqual([0, 50_000_000, 100_000_000, 150_000_000, 200_000_000]);
+    expect(axisTicks(1_000)).toEqual([0, 250, 500, 750, 1_000]);
+    expect(axisTicks(0)).toEqual([0]);
   });
 });
