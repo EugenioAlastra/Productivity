@@ -41,3 +41,11 @@ sistema en lugar de Helvetica, con diferencias mínimas de ancho.
   su total y cuántas veces se registró.
 - El gráfico de ingresos y gastos por mes tiene un eje de dinero con valores
   redondos (`axisTicks`) y líneas guía.
+
+## Revisión (R-113)
+
+La vista previa permite elegir PDF oscuro o claro. Uno es la paleta de la app;
+el otro la invierte (`invertPalette`): el acento pasa a ser el fondo si es lo
+bastante claro (si no, se usa un tono claro del acento) y el fondo original
+pasa a texto, barras y marcas. Ingresos y gastos usan verdes y rojos más
+oscuros sobre fondo claro para mantener el contraste.

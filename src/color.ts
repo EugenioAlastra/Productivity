@@ -54,3 +54,13 @@ export function deriveThemePalette(background: string, accent: string): ThemePal
     accentText: contrastRatio(normalizedAccent, "#171815") >= contrastRatio(normalizedAccent, "#ffffff") ? "#171815" : "#ffffff",
   };
 }
+
+/** Mixes two hex colors; `amount` 0 keeps the first, 1 gives the second. */
+export function mixHex(first: string, second: string, amount: number): string {
+  return toHex(mix(fromHex(first), fromHex(second), amount));
+}
+
+/** Relative luminance from 0 (black) to 1 (white). */
+export function hexLuminance(hex: string): number {
+  return luminance(fromHex(hex));
+}
