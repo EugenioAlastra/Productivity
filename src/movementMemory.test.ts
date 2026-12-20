@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FinancialTransaction } from "./domain";
-import { frequentDescriptions, readMovementMemory } from "./movementMemory";
+import { frequentDescriptions } from "./movementMemory";
 
 const tx = (
   description: string,
@@ -52,26 +52,35 @@ describe("descripciones frecuentes", () => {
   });
 });
 
-describe("memoria del último movimiento", () => {
-  it("retoma sólo el tipo de dinero, nunca la clasificación", () => {
-    const store = new Map<string, string>();
-    const previous = globalThis.localStorage;
-    Object.defineProperty(globalThis, "localStorage", {
-      configurable: true,
-      value: {
-        getItem: (key: string) => store.get(key) ?? null,
-        setItem: (key: string, value: string) => void store.set(key, value),
-      },
-    });
-    try {
-      store.set(
-        "productivity:last-movement",
-        JSON.stringify({ expense: { moneyKind: "cash", classification: "fixed" } }),
-      );
-      expect(readMovementMemory("expense")).toEqual({ moneyKind: "cash" });
-      expect(readMovementMemory("income")).toEqual({});
-    } finally {
-      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: previous });
-    }
+describe("descripciones que más se eligen ahora", () => {
+  it("una descripción que se deja de usar cede su lugar a la nueva", () => {
+    const old = Array.from({ length: 8 }, (_, i) =>
+      tx("Comida", `2026-03-${String(i + 1).padStart(2, "0")}`),
+    );
+    const recent = Array.from({ length: 4 }, (_, i) =>
+      tx("Nafta", `2026-08-${String(i + 1).padStart(2, "0")}`),
+    );
+    const result = frequentDescriptions([...old, ...recent], "expense", 6, "2026-08-10");
+    expect(result.map((item) => item.description)).toEqual(["Nafta", "Comida"]);
+  });
+
+  it("con el mismo período gana la que se elige más veces", () => {
+    const result = frequentDescriptions(
+      [
+        tx("Juntada", "2026-08-05"),
+        tx("Comida", "2026-08-05"),
+        tx("Comida", "2026-08-06"),
+      ],
+      "expense",
+      6,
+      "2026-08-06",
+    );
+    expect(result[0].description).toBe("Comida");
+  });
+
+  it("muestra seis por defecto y separa ingresos de gastos", () => {
+    const items = ["a", "b", "c", "d", "e", "f", "g"].map((d) => tx(d, "2026-08-01"));
+    expect(frequentDescriptions(items, "expense")).toHaveLength(6);
+    expect(frequentDescriptions(items, "income")).toHaveLength(0);
   });
 });
