@@ -5,12 +5,12 @@ import type {
   AreaQuarterPlan,
   Budget,
   CalendarEvent,
+  CoverImage,
   ExerciseSession,
   FinancialCategory,
   FinancialGoal,
   FinancialTransaction,
   FocusSession,
-  GoalImage,
   GoalTask,
   Habit,
   HabitLog,
@@ -55,6 +55,7 @@ export const SYNC_ENTITY_TABLES = [
   "restPeriods",
   "goalTasks",
   "goalImages",
+  "areaImages",
 ] as const;
 
 export interface SyncMeta {
@@ -146,7 +147,9 @@ export class ProductivityDatabase extends Dexie {
   syncMeta!: EntityTable<SyncMeta, "key">;
   restPeriods!: EntityTable<RestPeriod, "id">;
   goalTasks!: EntityTable<GoalTask, "id">;
-  goalImages!: EntityTable<GoalImage, "id">;
+  /** Covers saved while photos belonged to goals; kept but no longer shown. */
+  goalImages!: EntityTable<CoverImage, "id">;
+  areaImages!: EntityTable<CoverImage, "id">;
 
   constructor(databaseName = "productivity-local") {
     super(databaseName);
@@ -331,6 +334,7 @@ export class ProductivityDatabase extends Dexie {
       goalTasks: "id, projectId, date",
       goalImages: "id",
     });
+    this.version(12).stores({ areaImages: "id" });
     this.installSyncHooks();
   }
 

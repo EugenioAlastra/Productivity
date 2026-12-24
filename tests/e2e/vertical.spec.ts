@@ -379,7 +379,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(110);
+  ).toBe(120);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -1807,7 +1807,7 @@ test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar
   await expect(page.locator(".toast-region")).toContainText(/Backup imported|Respaldo importado/);
 });
 
-test("una meta con tareas y foto avanza desde el panel Tareas", async ({
+test("una meta con tareas avanza desde el panel Tareas", async ({
   page,
   isMobile,
 }) => {
@@ -1829,10 +1829,8 @@ test("una meta con tareas y foto avanza desde el panel Tareas", async ({
   await taskDate.fill("31/12/2099");
   await expect(save).toBeDisabled();
   await taskDate.fill(today);
-  await dialog.locator('input[type="file"]').setInputFiles("public/assets/productivity-symbol-ui-v2.png");
-  await expect(dialog.locator(".goal-image-field img")).toBeVisible();
+  await expect(dialog.locator('input[type="file"]')).toHaveCount(0);
   await save.click();
-  await expect(page.locator(".goal-cover")).toContainText("Aprobar inglés");
   await expect(page.locator(".roadmap-progress")).toContainText("0%");
 
   await nav.getByRole("button", { name: /^(Today|Hoy)$/ }).click();
@@ -1863,7 +1861,7 @@ test("una meta con tareas y foto avanza desde el panel Tareas", async ({
   await page.locator(".goal-steps .task-check").first().click();
   await expect(page.locator(".roadmap-item")).not.toHaveClass(/done/);
   await expect(page.locator(".roadmap-progress")).toContainText("50%");
-  // Eliminar el objetivo se puede deshacer con sus tareas y su foto.
+  // Eliminar el objetivo se puede deshacer con sus tareas.
   await page.locator(".goal-actions").getByRole("button", { name: /Edit|Editar/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^(Delete|Eliminar)$/ }).click();
   await expect(page.locator(".roadmap-item")).toHaveCount(0);
@@ -1871,7 +1869,6 @@ test("una meta con tareas y foto avanza desde el panel Tareas", async ({
     .locator(".toast", { hasText: /Goal deleted|Objetivo eliminado/ })
     .getByRole("button", { name: /Undo|Deshacer/ })
     .click();
-  await expect(page.locator(".goal-cover")).toBeVisible();
   await expect(page.locator(".goal-steps li")).toHaveCount(2);
 
   if (isMobile) {
@@ -1908,4 +1905,35 @@ test("Hábitos muestra la racha propia y la grilla del mes", async ({ page }) =>
   await expect(page.locator(".habit-date-selector").getByLabel("DD/MM/AAAA")).toHaveValue(/^01\//);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("un área muestra su foto en la lista y al entrar, y se puede quitar", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page
+    .locator(".sidebar nav:visible, .bottom-nav:visible")
+    .getByRole("button", { name: /Goals|Objetivos/ })
+    .click();
+  const card = page.locator(".area-card", { hasText: "Estudios" });
+  await card.click();
+  const dialog = page.getByRole("dialog");
+  const edit = page.getByRole("button", { name: /Edit area|Editar área/ });
+  await edit.click();
+  await dialog.locator('input[type="file"]').setInputFiles("public/assets/productivity-symbol-ui-v2.png");
+  await expect(dialog.locator(".cover-image-field img")).toBeVisible();
+  await dialog.getByRole("button", { name: /Guardar|Save/ }).click();
+  await expect(page.locator(".area-cover-hero img")).toBeVisible();
+  await page.reload();
+  await page
+    .locator(".sidebar nav:visible, .bottom-nav:visible")
+    .getByRole("button", { name: /Goals|Objetivos/ })
+    .click();
+  await expect(card.locator(".area-cover")).toContainText("Estudios");
+  await expect(card.locator(".area-cover img")).toBeVisible();
+  await card.click();
+  await edit.click();
+  await dialog.getByRole("button", { name: /Remove photo|Quitar foto/ }).click();
+  await dialog.getByRole("button", { name: /Guardar|Save/ }).click();
+  await expect(page.locator(".area-cover-hero")).toHaveCount(0);
 });

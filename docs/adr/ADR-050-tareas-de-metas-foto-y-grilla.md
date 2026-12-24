@@ -18,8 +18,9 @@ general vuelve a cero por un solo hábito fallado y no muestra cuál se descuida
 - La rueda de la vida no cambia: depende de completar objetivos a tiempo.
 - En Hoy las tareas aparecen dentro de «Lo próximo», para no quitar lugar a
   hábitos y finanzas. La pestaña Tareas muestra cuántas hay para hoy o atrasadas.
-- La **foto** se reduce en el dispositivo (unos 150 KB) y vive en `goalImages`,
-  separada del objetivo para no reenviarla en cada edición. Sólo se muestran
+- La **foto** se reduce en el dispositivo (unos 150 KB) y es la portada de
+  cada área (`areaImages`), separada de ella para no reenviarla en cada edición.
+  La primera versión la ponía en los objetivos; `goalImages` se conserva sin uso. Sólo se muestran
   imágenes incrustadas, nunca direcciones remotas.
 - La **racha por hábito** omite pausas y días no programados. Los hábitos de
   «N veces por semana» sin días fijos se miden en semanas. La grilla mensual es

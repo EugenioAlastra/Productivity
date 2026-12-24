@@ -378,5 +378,5 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - R-114: «Marcar todos» en los hábitos de hoy, con deshacer que restaura los
   registros anteriores (ADR-046).
 - R-115 a R-119: racha y grilla mensual por hábito, tareas de objetivos con
-  panel propio, foto de portada, brillos del acento y movimiento más fluido
+  panel propio, foto de portada por área, brillos del acento y movimiento más fluido
   (ADR-050).

@@ -132,9 +132,9 @@ export interface GoalTask {
   createdAt: string;
 }
 
-/** Cover photo of a goal, stored apart so editing the goal doesn't resend it. */
-export interface GoalImage {
-  /** Same id as the goal. */
+/** Cover photo, stored apart so editing its owner doesn't resend it. */
+export interface CoverImage {
+  /** Same id as the area (or goal) it belongs to. */
   id: string;
   dataUrl: string;
   updatedAt: string;

@@ -44,7 +44,7 @@ import { AnimatedNumber } from "../components/AnimatedNumber";
 import { Empty, Modal, ProgressBar } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
 import { completeGoal, reopenGoal, toggleGoalTask } from "../app/goalActions";
-import { isImageDataUrl } from "../goalImage";
+import { isImageDataUrl } from "../coverImage";
 import { goalProgress, goalTaskCounts, tasksOfGoal } from "../goalTasks";
 
 export function GoalsPage({
@@ -75,6 +75,7 @@ export function GoalsPage({
   const archivedProjects =
     useLiveQuery(() => db.projects.filter((project) => project.archived).toArray(), []) ??
     [];
+  const covers = useLiveQuery(() => db.areaImages.toArray(), []) ?? [];
   const selectedQuarter = quartersForYear(year)[q - 1];
   const today = useCurrentLocalDate();
   const visibleAreas = areas;
@@ -250,13 +251,21 @@ export function GoalsPage({
             selectedQuarter,
             new Date(),
           );
+          const cover = covers.find((image) => image.id === item.id)?.dataUrl;
           return (
             <button
               className="area-card"
               key={item.id}
               onClick={() => openArea(item.id)}
             >
-              <h2>{item.name}</h2>
+              {isImageDataUrl(cover) ? (
+                <div className="area-cover">
+                  <img src={cover} alt="" />
+                  <h2>{item.name}</h2>
+                </div>
+              ) : (
+                <h2>{item.name}</h2>
+              )}
               <p>{item.desiredState}</p>
               <ProgressBar value={metric.actual} color={item.color} />
               <strong>{percent(metric.actual, locale)}</strong>
@@ -655,7 +664,7 @@ export function AreaRoadmap({
           .toArray(),
       [area.id],
     ) ?? [];
-  const goalIds = projects.map((goal) => goal.id).join(",");
+  const cover = useLiveQuery(() => db.areaImages.get(area.id), [area.id])?.dataUrl;
   const metric = areaMetric(area, projects, quarter, new Date());
   const status = metric.status;
   const [showGoalCalendar, setShowGoalCalendar] = useState(false);
@@ -671,11 +680,6 @@ export function AreaRoadmap({
     return () => cancelAnimationFrame(frame);
   }, [targetGoalId, projects, showGoalCalendar]);
   const goalTasks = useLiveQuery(() => db.goalTasks.toArray(), []) ?? [];
-  const images =
-    useLiveQuery(
-      () => db.goalImages.bulkGet(goalIds.split(",").filter(Boolean)),
-      [goalIds],
-    ) ?? [];
   return (
     <>
       <div className="toolbar-actions">
@@ -691,6 +695,11 @@ export function AreaRoadmap({
           {tx(locale, "addGoal")}
         </button>
       </div>
+      {isImageDataUrl(cover) && (
+        <div className="area-cover area-cover-hero">
+          <img src={cover} alt="" />
+        </div>
+      )}
       <header className="area-hero compact-hero area-hero-layout">
         <div className="area-hero-summary">
           <p className="eyebrow area-detail-name">
@@ -766,7 +775,6 @@ export function AreaRoadmap({
             const steps = tasksOfGoal(goalTasks, goal.id);
             const counts = goalTaskCounts(steps);
             const progress = goalProgress(goal, steps);
-            const photo = images.find((item) => item?.id === goal.id)?.dataUrl;
             return (
               <article
                 id={`goal-${goal.id}`}
@@ -776,19 +784,12 @@ export function AreaRoadmap({
               >
                 <div className="roadmap-dot" />
                 <div className="roadmap-card">
-                  {isImageDataUrl(photo) && (
-                    <div className="goal-cover">
-                      <img src={photo} alt="" />
-                      <h2>{goal.name}</h2>
-                      <strong><AnimatedNumber value={progress} />%</strong>
-                    </div>
-                  )}
                   <span className="card-kicker">
                     {tx(locale, "goal")} · {formatDate(goal.endDate, locale)}
                   </span>
                   <div className="panel-heading">
                     <div>
-                      {!isImageDataUrl(photo) && <h2>{goal.name}</h2>}
+                      <h2>{goal.name}</h2>
                       <small>
                         {goal.completed
                           ? tx(locale, "done")
