@@ -1,10 +1,11 @@
-import type { FinancialTransaction, Habit, Project } from "./domain";
+import type { FinancialTransaction, GoalTask, Habit, Project } from "./domain";
 
 export type NextAction =
   | { kind: "createArea" }
   | { kind: "createHabit" }
   | { kind: "createGoal" }
   | { kind: "pendingHabits"; count: number; names: string[] }
+  | { kind: "dueTasks"; count: number; names: string[] }
   | { kind: "overdueGoal"; goalId: string; name: string; days: number }
   | { kind: "goalDueSoon"; goalId: string; name: string; days: number }
   | { kind: "logMoney"; days: number }
@@ -17,6 +18,8 @@ export interface NextActionInput {
   /** Habits scheduled today that are still pending (empty on rest days). */
   pendingHabits: Habit[];
   goals: Project[];
+  /** Open goal tasks for today or earlier. */
+  dueTasks?: GoalTask[];
   transactions: FinancialTransaction[];
 }
 
@@ -51,6 +54,12 @@ export function nextActions(input: NextActionInput, limit = 3): NextAction[] {
       kind: "pendingHabits",
       count: input.pendingHabits.length,
       names: input.pendingHabits.slice(0, 3).map((habit) => habit.name),
+    });
+  if (input.dueTasks?.length)
+    actions.push({
+      kind: "dueTasks",
+      count: input.dueTasks.length,
+      names: input.dueTasks.slice(0, 3).map((task) => task.name),
     });
   const dueSoon = openGoals
     .filter((goal) => goal.endDate >= today && daysBetween(today, goal.endDate) <= 7)

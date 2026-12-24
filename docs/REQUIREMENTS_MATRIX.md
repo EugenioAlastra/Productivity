@@ -2,6 +2,11 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-119 | Solicitud 24/12/2026 | Fluidez al estilo de la referencia y brillos sutiles derivados del acento de cada persona | UX | R18 | Alta | VERIFICADO LOCALMENTE | Capturas móvil/escritorio; respeta reducir movimiento | ADR-050 |
+| R-118 | Solicitud 24/12/2026 | Grilla mensual por hábito: cumplido, sin cumplir o no contaba; tocar un día lo abre | UX | R18 | Alta | VERIFICADO LOCALMENTE | `habitMonthGrid` con pruebas; E2E | ADR-050 |
+| R-117 | Solicitud 24/12/2026 | Foto opcional como portada del objetivo, reducida en el dispositivo | UX | R18 | Alta | VERIFICADO LOCALMENTE | `goalImage` con pruebas; E2E | ADR-050 |
+| R-116 | Solicitud 24/12/2026 | Tareas de objetivos con día y panel propio; el avance se calcula solo y no se edita a mano | Regla de dominio | R18 | Alta | VERIFICADO LOCALMENTE | `goalTasks` con pruebas; E2E | ADR-050 |
+| R-115 | Solicitud 24/12/2026 | Racha propia de cada hábito | Regla de dominio | R18 | Alta | VERIFICADO LOCALMENTE | `singleHabitStreak` con pruebas; E2E | ADR-050 |
 | R-114 | Solicitud 24/12/2026 | Botón discreto en «Hábitos de hoy» que marca como completos todos los hábitos pendientes del día, con deshacer | UX | R18 | Media | VERIFICADO LOCALMENTE | `pendingHabitCompletions` con pruebas; E2E marcar todos y deshacer | ADR-046 |
 | R-113 | Solicitud 20/12/2026 | PDF en modo oscuro o claro desde la vista previa; el claro invierte los colores (fondo del acento, texto y barras del fondo) | UX | R18 | Baja | VERIFICADO LOCALMENTE | `invertPalette`/`paletteFor` con pruebas de contraste; E2E cambia a claro antes de descargar | ADR-049 |
 | R-112 | Solicitud 20/12/2026 | Al registrar un movimiento no se abre el teclado en la fecha; en el PDF los mayores gastos e ingresos se agrupan por concepto (una vez, sumados, con cantidad de veces) y el gráfico mensual tiene eje de dinero | UX | R18 | Media | VERIFICADO LOCALMENTE | `Modal initialFocus="dialog"`; `paretoGroup` agrupado y `axisTicks` con pruebas; E2E verifica el foco | ADR-049 |

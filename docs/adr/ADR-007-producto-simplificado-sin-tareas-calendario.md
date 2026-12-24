@@ -20,3 +20,7 @@ Dexie v6 no elimina tareas ni eventos históricos. Conserva sus tablas para evit
 - Completar un objetivo es la única fuente de progreso real.
 - Añadir, archivar, restaurar o eliminar objetivos redistribuye pesos automáticamente.
 - Recuperar funciones históricas requeriría una nueva decisión de producto.
+
+## Revisión (R-116)
+
+Las tareas vuelven sólo como pasos de un objetivo; ver ADR-050.

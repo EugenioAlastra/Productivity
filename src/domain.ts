@@ -121,6 +121,25 @@ export interface Project {
   quarterIds?: string[];
 }
 
+/** Step of a goal, assigned to a day. Its area is the goal's. */
+export interface GoalTask {
+  id: string;
+  projectId: string;
+  name: string;
+  date: string;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
+}
+
+/** Cover photo of a goal, stored apart so editing the goal doesn't resend it. */
+export interface GoalImage {
+  /** Same id as the goal. */
+  id: string;
+  dataUrl: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   title: string;

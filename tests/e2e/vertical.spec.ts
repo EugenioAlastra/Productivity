@@ -115,14 +115,14 @@ async function addMovement(
     .click();
 }
 
-test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
+test("navegación simplificada no expone Calendar ni Google", async ({
   page,
   isMobile,
 }) => {
   await onboard(page);
   await expect(
     page.getByRole("button", {
-      name: /Tasks|Tareas|Calendar|Calendario|Google/,
+      name: /Calendar|Calendario|Google/,
     }),
   ).toHaveCount(0);
   await openMore(page, isMobile);
@@ -133,7 +133,7 @@ test("navegación simplificada no expone Tasks, Calendar ni Google", async ({
     page.getByRole("button", { name: /Finance|Finanzas/ }),
   ).toBeVisible();
   if (isMobile) {
-    await expect(page.locator(".bottom-nav button")).toHaveCount(5);
+    await expect(page.locator(".bottom-nav button")).toHaveCount(6);
     await expect(
       page.locator(".bottom-nav").getByRole("button", {
         name: /Progress|Progreso/,
@@ -379,7 +379,7 @@ test("migra una instalación del esquema anterior y abre Today", async ({
           };
         }),
     ),
-  ).toBe(100);
+  ).toBe(110);
 });
 
 test("Today completa y desmarca únicamente hábitos programados", async ({
@@ -1055,11 +1055,9 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   await expect(page.getByLabel(/Avance real|Actual progress/)).toHaveCount(0);
   await expect(page.getByLabel(/Peso|Weight/)).toHaveCount(0);
   await page.getByRole("button", { name: /Guardar|Save/ }).click();
-  await page.locator(".roadmap-progress").getByRole("slider").fill("40");
-  const progressNumber = page.locator(".progress-number-control input");
-  await expect(progressNumber).toHaveValue("40");
-  await progressNumber.fill("55");
-  await expect(page.locator(".roadmap-progress").getByRole("slider")).toHaveValue("55");
+  // El avance no se carga a mano: sin tareas es completo o incompleto.
+  await expect(page.locator(".roadmap-progress input")).toHaveCount(0);
+  await expect(page.locator(".roadmap-progress")).toContainText("0%");
   await page.getByRole("button", { name: /All areas|Todas las áreas/ }).click();
   await page.getByRole("button", { name: /Next week|Próxima semana/ }).click();
   await page.getByRole("button", { name: /Aprobar examen/ }).click();
@@ -1070,7 +1068,7 @@ test("Goals usa selector trimestral y objetivos sin peso editable", async ({
   await page
     .getByRole("button", { name: /Complete|Completar/, exact: true })
     .click();
-  await expect(page.locator(".progress-number-control input")).toHaveValue("100");
+  await expect(page.locator(".roadmap-progress")).toContainText("100%");
   await page
     .getByRole("button", { name: /Today|Hoy/ })
     .last()
@@ -1650,7 +1648,7 @@ test("idioma cambia inmediatamente y persiste", async ({ page, isMobile }) => {
     page.getByRole("button", { name: "Objetivos" }).last(),
   ).toBeVisible();
   await expect(
-    page.getByText(/Calendar|Calendario|Tasks|Tareas|Google/),
+    page.getByText(/Calendar|Calendario|Google/),
   ).toHaveCount(0);
 });
 
@@ -1807,4 +1805,107 @@ test("presupuestos, análisis con PDF y respaldo con propuesta antes de importar
   await expect(proposal.getByRole("row", { name: /Transactions|Movimientos/ })).toContainText("2");
   await proposal.getByRole("button", { name: /^(Import|Importar)$/ }).click();
   await expect(page.locator(".toast-region")).toContainText(/Backup imported|Respaldo importado/);
+});
+
+test("una meta con tareas y foto avanza desde el panel Tareas", async ({
+  page,
+  isMobile,
+}) => {
+  await onboard(page);
+  const nav = page.locator(".sidebar nav:visible, .bottom-nav:visible");
+  await nav.getByRole("button", { name: /Goals|Objetivos/ }).click();
+  await page.locator(".area-card", { hasText: "Estudios" }).click();
+  await page.getByRole("button", { name: /Add goal|Añadir objetivo/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^(Nombre|Name)$/).fill("Aprobar inglés");
+  for (const [index, name] of ["Elegir curso", "Rendir examen"].entries()) {
+    await dialog.getByRole("button", { name: /Add task|Agregar tarea/ }).click();
+    await dialog.locator(".goal-task-row > input").nth(index).fill(name);
+  }
+  const save = dialog.getByRole("button", { name: /Guardar|Save/ });
+  // Una tarea no puede pasar la fecha límite del objetivo.
+  const taskDate = dialog.locator(".goal-task-row").last().getByLabel("DD/MM/AAAA");
+  const today = await taskDate.inputValue();
+  await taskDate.fill("31/12/2099");
+  await expect(save).toBeDisabled();
+  await taskDate.fill(today);
+  await dialog.locator('input[type="file"]').setInputFiles("public/assets/productivity-symbol-ui-v2.png");
+  await expect(dialog.locator(".goal-image-field img")).toBeVisible();
+  await save.click();
+  await expect(page.locator(".goal-cover")).toContainText("Aprobar inglés");
+  await expect(page.locator(".roadmap-progress")).toContainText("0%");
+
+  await nav.getByRole("button", { name: /^(Today|Hoy)$/ }).click();
+  await expect(page.locator(".next-up-count.tasks")).toContainText("2");
+  const tasksTab = nav.getByRole("button", { name: /Tasks|Tareas/ });
+  await expect(tasksTab).toHaveAccessibleName(/2/);
+  await tasksTab.click();
+  const card = page.locator(".task-card", { hasText: "Elegir curso" });
+  await expect(card).toContainText(/Estudios|Studies/);
+  await expect(card).toContainText("Aprobar inglés");
+  await card.locator(".task-check").click();
+  await expect(tasksTab).toHaveAccessibleName(/1/);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.locator(".task-card", { hasText: "Rendir examen" }).getByRole("button", { name: /Change day|Cambiar día/ }).click();
+  await page.getByRole("dialog").getByLabel("DD/MM/AAAA").fill("31/12/2099");
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Guardar|Save/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.locator(".task-card", { hasText: "Rendir examen" }).locator(".task-check").click();
+  // La última tarea sólo propone completar el objetivo.
+  await page.getByRole("alertdialog").getByRole("button", { name: /Complete goal|Completar objetivo/ }).click();
+  await expect(tasksTab).toHaveAccessibleName(/^(Tasks|Tareas)$/);
+
+  await nav.getByRole("button", { name: /Goals|Objetivos/ }).click();
+  await page.locator(".area-card", { hasText: "Estudios" }).click();
+  await expect(page.locator(".roadmap-item")).toHaveClass(/done/);
+  await expect(page.locator(".roadmap-progress")).toContainText("100%");
+  // Destildar un paso reabre el objetivo.
+  await page.locator(".goal-steps .task-check").first().click();
+  await expect(page.locator(".roadmap-item")).not.toHaveClass(/done/);
+  await expect(page.locator(".roadmap-progress")).toContainText("50%");
+  // Eliminar el objetivo se puede deshacer con sus tareas y su foto.
+  await page.locator(".goal-actions").getByRole("button", { name: /Edit|Editar/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Delete|Eliminar)$/ }).click();
+  await expect(page.locator(".roadmap-item")).toHaveCount(0);
+  await page
+    .locator(".toast", { hasText: /Goal deleted|Objetivo eliminado/ })
+    .getByRole("button", { name: /Undo|Deshacer/ })
+    .click();
+  await expect(page.locator(".goal-cover")).toBeVisible();
+  await expect(page.locator(".goal-steps li")).toHaveCount(2);
+
+  if (isMobile) {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const clipped = await page
+      .locator(".bottom-nav button > span")
+      .evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth + 1).length);
+    expect(clipped).toBe(0);
+  }
+});
+
+test("Hábitos muestra la racha propia y la grilla del mes", async ({ page }) => {
+  await onboard(page);
+  const nav = page.locator(".sidebar nav:visible, .bottom-nav:visible");
+  await nav.getByRole("button", { name: /Habits|Hábitos/ }).click();
+  for (const name of ["Leer", "Entrenar"]) {
+    await page.getByRole("button", { name: /Add habit|Añadir hábito/ }).click();
+    await page.getByLabel(/Nombre|Name/).fill(name);
+    await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  }
+  await page.locator(".habit-quick", { hasText: "Leer" }).click();
+  await expect(page.locator(".habit-streak")).toHaveCount(1);
+  await expect(
+    page.locator(".habit-quick", { hasText: "Leer" }).locator(".habit-streak"),
+  ).toHaveAccessibleName(/1/);
+  const row = page.locator(".habit-grid-panel tbody tr", { hasText: "Leer" });
+  await expect(row.locator(".grid-day.done")).toHaveCount(1);
+  await expect(row).toContainText("100%");
+  await expect(
+    page.locator(".habit-grid-panel tbody tr", { hasText: "Entrenar" }).locator(".grid-day.pending"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: /Previous grid month|Mes anterior de la grilla/ }).click();
+  await row.locator("td").first().click();
+  await expect(page.locator(".habit-date-selector").getByLabel("DD/MM/AAAA")).toHaveValue(/^01\//);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

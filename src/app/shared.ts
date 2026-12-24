@@ -19,7 +19,7 @@ import {
   quarterIdForDate,
 } from "../domain";
 
-export type Tab = "today" | "goals" | "habits" | "finance" | "progress" | "settings";
+export type Tab = "today" | "goals" | "tasks" | "habits" | "finance" | "progress" | "settings";
 export type Locale = Profile["language"];
 export const PROFILE_ID = "local-user";
 export const SETUP_VERSION = 2;

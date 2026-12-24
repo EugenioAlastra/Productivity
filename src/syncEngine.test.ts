@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isLocallyDirty, ProductivityDatabase, syncQueueIdle } from "./db";
 import { remoteRecordId, type SyncRecord } from "./sync";
 import {
+  PUSH_BATCH_CHARS,
   pullCursorKey,
+  pullEntitiesKey,
   pullRemote,
+  pushBatches,
   pushPending,
   shouldApplyRemote,
   type RemoteRow,
@@ -258,6 +261,24 @@ describe("pullRemote", () => {
     expect(await pullRemote(database, remote, OWNER)).toBe(1);
     expect(spy).toHaveBeenCalledWith(OWNER, cursor?.value);
     expect((await database.habits.get("h2"))?.name).toBe("B2");
+  });
+
+  it("reads everything again when the app learns new entity types", async () => {
+    const remote = new FakeRemote();
+    remote.remoteEdit("goalTasks", { id: "t1", name: "Paso" }, "2026-12-01T10:00:00.000Z");
+    remote.remoteEdit("habits", { id: "h1", name: "A" }, "2026-12-01T10:00:00.000Z");
+    // An older version skipped goalTasks but already moved its cursor forward.
+    await database.syncMeta.put({ key: pullCursorKey(OWNER), value: "2026-12-02T00:00:00.000Z" });
+    await database.syncMeta.put({ key: pullEntitiesKey(OWNER), value: "habits" });
+    expect(await pullRemote(database, remote, OWNER)).toBe(2);
+    expect((await database.goalTasks.get("t1"))?.name).toBe("Paso");
+  });
+
+  it("splits heavy uploads by size", () => {
+    const record = (id: string) =>
+      ({ id, payload: { dataUrl: "x".repeat(PUSH_BATCH_CHARS * 0.6) } }) as never;
+    expect(pushBatches([record("1"), record("2"), record("3")])).toHaveLength(3);
+    expect(pushBatches([{ id: "1", payload: {} }, { id: "2", payload: {} }] as never)).toHaveLength(1);
   });
 
   it("works without a server cursor (full read)", async () => {

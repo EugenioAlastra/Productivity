@@ -10,6 +10,7 @@ import {
 import {
   type Area,
   type FinancialTransaction,
+  type GoalTask,
   type Habit,
   type HabitLog,
   type Profile,
@@ -63,6 +64,7 @@ export function Today({
   bestStreak,
   finances,
   restPeriods,
+  dueTasks,
   quarter,
   onHabit,
   onManual,
@@ -77,6 +79,7 @@ export function Today({
   bestStreak: number;
   finances: FinancialTransaction[];
   restPeriods: RestPeriod[];
+  dueTasks: GoalTask[];
   quarter: ReturnType<typeof quarterFor>;
   onHabit: () => void;
   onManual: () => void;
@@ -193,6 +196,7 @@ export function Today({
       <NextUp
         locale={locale}
         counts={goalDeadlineCounts(quarterGoals, today)}
+        dueTasks={dueTasks.length}
         actions={nextActions({
           today,
           areasCount: areas.length,
@@ -200,10 +204,12 @@ export function Today({
           pendingHabits: restToday ? [] : pendingHabits,
           goals: quarterGoals,
           transactions: finances,
-        })}
+          dueTasks,
+        }, 4)}
         onAction={(action) => {
           if (action.kind === "createHabit") onHabit();
           else if (action.kind === "logMoney") onManual();
+          else if (action.kind === "dueTasks") onNavigate("tasks");
           else if (action.kind === "pendingHabits")
             document
               .querySelector(".today-habits")
@@ -399,6 +405,12 @@ function nextActionText(locale: Locale, action: NextAction) {
         detail: action.names.join(" · "),
         cta: tx(locale, "goToHabits"),
       };
+    case "dueTasks":
+      return {
+        title: txf(locale, "nextDueTasks", { count: String(action.count) }),
+        detail: action.names.join(" · "),
+        cta: tx(locale, "goToTasks"),
+      };
     case "overdueGoal":
       return {
         title: txf(locale, "nextOverdueGoal", { name: action.name }),
@@ -437,11 +449,13 @@ function NextUp({
   locale,
   actions,
   counts,
+  dueTasks,
   onAction,
 }: {
   locale: Locale;
   actions: NextAction[];
   counts: GoalDeadlineCounts;
+  dueTasks: number;
   onAction: (action: NextAction) => void;
 }) {
   // Plegado por defecto para no empujar el registro hacia abajo; abierto
@@ -467,6 +481,11 @@ function NextUp({
           {tx(locale, "nextUp")}
         </span>
         <span className="next-up-counts">
+          {dueTasks > 0 && (
+            <span className="next-up-count tasks">
+              {txf(locale, "tasksDue", { count: String(dueTasks) })}
+            </span>
+          )}
           {counts.overdue > 0 && (
             <span className="next-up-count overdue">
               {txf(locale, "overdueCount", { count: String(counts.overdue) })}
@@ -477,7 +496,7 @@ function NextUp({
               {txf(locale, "upcomingCount", { count: String(counts.upcoming) })}
             </span>
           )}
-          {!counts.overdue && !counts.upcoming && (
+          {!counts.overdue && !counts.upcoming && !dueTasks && (
             <span className="next-up-count calm">
               {tx(locale, "noDeadlines")}
             </span>

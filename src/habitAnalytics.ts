@@ -229,3 +229,67 @@ export function habitBestStreak(
 
   return best;
 }
+
+export type HabitDayStatus = "done" | "missed" | "off" | "pending" | "future";
+
+export interface HabitMonthRow {
+  habit: Habit;
+  days: { date: string; status: HabitDayStatus }[];
+  /** Compliance of the month so far; undefined when no day counted yet. */
+  percentage?: number;
+}
+
+/**
+ * One row per habit and one column per day of `monthKey` (YYYY-MM). Days that
+ * weren't scheduled, were paused or precede the habit are "off". Habits
+ * measured "N times per week" without fixed days have no missed days: their
+ * percentage compares the times done with the share of the weekly target.
+ */
+export function habitMonthGrid(
+  habits: Habit[],
+  logs: HabitLog[],
+  monthKey: string,
+  asOf: string,
+  restPeriods: RestPeriod[] = [],
+): HabitMonthRow[] {
+  const [year, month] = monthKey.split("-").map(Number);
+  const dates = Array.from(
+    { length: new Date(year, month, 0).getDate() },
+    (_, index) => new Date(year, month - 1, index + 1, 12),
+  );
+  const completed = new Set(
+    logs
+      .filter((log) => log.completed && log.date.startsWith(monthKey))
+      .map((log) => `${log.date}:${log.habitId}`),
+  );
+  return habits.map((habit) => {
+    const flexible =
+      habit.frequency === "weekly-count" && !habit.daysOfWeek?.length;
+    let eligible = 0;
+    let done = 0;
+    const days = dates.map((day) => {
+      const date = localDate(day);
+      const counts =
+        scheduledHabitsForDate([habit], day, restPeriods).length > 0;
+      let status: HabitDayStatus;
+      if (date > asOf) status = "future";
+      else if (!counts) status = "off";
+      else if (completed.has(`${date}:${habit.id}`)) status = "done";
+      else if (date === asOf) status = "pending";
+      else status = flexible ? "off" : "missed";
+      if (status === "done") done += 1;
+      if (counts && status !== "future" && status !== "pending") eligible += 1;
+      return { date, status };
+    });
+    const expected = flexible
+      ? Math.max(1, Math.round((eligible * (habit.weeklyTarget ?? 1)) / 7))
+      : eligible;
+    return {
+      habit,
+      days,
+      percentage: eligible
+        ? Math.min(100, Math.round((done / expected) * 100))
+        : undefined,
+    };
+  });
+}

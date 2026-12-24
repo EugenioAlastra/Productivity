@@ -22,7 +22,7 @@ import {
   newUserFinanceOpeningFields,
 } from "../domain";
 import { formatDisplayDate, parseDisplayDate } from "../dates";
-import { monthName } from "../app/format";
+import { monthName, navLabel } from "../app/format";
 import {
   type Locale,
   type Tab,
@@ -31,13 +31,23 @@ import {
 } from "../app/shared";
 import { type CopyKey, tx, txf } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { habitFeedback } from "../app/habitFeedback";
 import type { SingleHabitStreak } from "../habitAnalytics";
 
+export function NavBadge({ count = 0 }: { count?: number }) {
+  if (!count) return null;
+  return (
+    <b className="nav-badge" aria-hidden="true">
+      {count > 9 ? "9+" : count}
+    </b>
+  );
+}
 export function Nav({
   tab,
   icon,
   label,
+  badge,
   current,
   onClick,
   locale,
@@ -45,6 +55,7 @@ export function Nav({
   tab: Tab;
   icon: React.ReactNode;
   label: CopyKey;
+  badge?: number;
   current: Tab;
   onClick: (tab: Tab) => void;
   locale: Locale;
@@ -52,10 +63,12 @@ export function Nav({
   return (
     <button
       className={`nav-button${tab === current ? " active" : ""}`}
+      aria-label={badge ? navLabel(locale, label, badge) : undefined}
       onClick={() => onClick(tab)}
     >
       {icon}
       <span>{tx(locale, label)}</span>
+      <NavBadge count={badge} />
     </button>
   );
 }
@@ -102,12 +115,12 @@ export function StreakCounter({
 }) {
   return (
     <div
-      className={`streak-counter ${className}`}
+      className={`streak-counter ${className}${days ? " lit" : ""}`}
       aria-label={`${tx(locale, label)}: ${days}`}
     >
       {icon}
       <span>{tx(locale, label)}</span>
-      <strong>{days}</strong>
+      <strong><AnimatedNumber value={days} /></strong>
     </div>
   );
 }

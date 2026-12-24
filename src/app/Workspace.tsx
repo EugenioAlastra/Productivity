@@ -2,7 +2,7 @@ import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BarChart3, Flame, House, Settings, Target, WalletCards } from "lucide-react";
+import { BarChart3, Flame, House, ListChecks, Settings, Target, WalletCards } from "lucide-react";
 import { db } from "../db";
 import {
   type Area,
@@ -17,6 +17,7 @@ import {
   quarterFor,
 } from "../domain";
 import { habitBestStreak } from "../habitAnalytics";
+import { taskBoard } from "../goalTasks";
 import { sendDueGoalReminders } from "../goalNotifications";
 import { syncPushSubscriptionSettings } from "../pushNotifications";
 import {
@@ -25,7 +26,7 @@ import {
   synchronize,
   type SyncViewState,
 } from "../supabase";
-import { syncLabel } from "./format";
+import { navLabel, syncLabel } from "./format";
 import { motionEnabled } from "./theme";
 import {
   CASH_OPENING_BALANCE_MINOR,
@@ -35,6 +36,7 @@ import {
   PREVIOUS_DIGITAL_OPENING_BALANCE_MINOR,
   type Tab,
   updateProfile,
+  useCurrentLocalDate,
 } from "./shared";
 import { InvestmentDialog, MovementDialog } from "../components/financeDialogs";
 import {
@@ -42,7 +44,7 @@ import {
   GoalDialog,
   HabitDialog,
 } from "../components/planningDialogs";
-import { Nav } from "../components/ui";
+import { Nav, NavBadge } from "../components/ui";
 import { habitTouchedRecently } from "./habitFeedback";
 import { ToastHost } from "../components/ToastHost";
 import { showToast } from "../components/toast";
@@ -53,12 +55,14 @@ import { Today } from "../pages/Today";
 // Today is the landing page; the other pages load on demand (all chunks are
 // still precached by the service worker, so they keep working offline).
 const loadGoals = () => import("../pages/Goals");
+const loadTasks = () => import("../pages/Tasks");
 const loadHabits = () => import("../pages/Habits");
 const loadFinance = () => import("../pages/Finance");
 const loadProgress = () => import("../pages/Progress");
 const loadSettings = () => import("../pages/Settings");
-const PAGE_LOADERS = [loadGoals, loadHabits, loadFinance, loadProgress, loadSettings];
+const PAGE_LOADERS = [loadGoals, loadTasks, loadHabits, loadFinance, loadProgress, loadSettings];
 const GoalsPage = lazy(() => loadGoals().then((module) => ({ default: module.GoalsPage })));
+const TasksPage = lazy(() => loadTasks().then((module) => ({ default: module.TasksPage })));
 const HabitsPage = lazy(() => loadHabits().then((module) => ({ default: module.HabitsPage })));
 const FinancePage = lazy(() =>
   loadFinance().then((module) => ({ default: module.FinancePage })),
@@ -69,7 +73,7 @@ const ProgressPage = lazy(() =>
 const SettingsPage = lazy(() =>
   loadSettings().then((module) => ({ default: module.SettingsPage })),
 );
-const TAB_ORDER: Tab[] = ["today", "goals", "habits", "finance", "progress", "settings"];
+const TAB_ORDER: Tab[] = ["today", "goals", "tasks", "habits", "finance", "progress", "settings"];
 
 export function Workspace({
   profile,
@@ -110,6 +114,10 @@ export function Workspace({
     ) ?? [];
   const habits = activeHabitsForAreas(storedHabits, areas);
   const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+  const goalTasks = useLiveQuery(() => db.goalTasks.toArray(), []) ?? [];
+  const today = useCurrentLocalDate();
+  const board = taskBoard(goalTasks, projects, areas, today);
+  const dueTasks = [...board.overdue, ...board.today].map(({ task }) => task);
   const restPeriods = useLiveQuery(() => db.restPeriods.toArray(), []) ?? [];
   const calculatedHabitStreakRecord = habitBestStreak(
     habits,
@@ -183,9 +191,10 @@ export function Workspace({
       document.removeEventListener("visibilitychange", checkReminders);
     };
   }, [profile.notificationsEnabled, projects, locale]);
-  const nav: { tab: Tab; icon: React.ReactNode; label: CopyKey }[] = [
+  const nav: { tab: Tab; icon: React.ReactNode; label: CopyKey; badge?: number }[] = [
     { tab: "today", icon: <House />, label: "today" },
     { tab: "goals", icon: <Target />, label: "goals" },
+    { tab: "tasks", icon: <ListChecks />, label: "tasks", badge: dueTasks.length },
     { tab: "habits", icon: <Flame />, label: "habits" },
     { tab: "finance", icon: <WalletCards />, label: "finance" },
     { tab: "progress", icon: <BarChart3 />, label: "progress" },
@@ -313,6 +322,7 @@ export function Workspace({
             bestStreak={habitStreakRecord}
             finances={finances}
             restPeriods={restPeriods}
+            dueTasks={dueTasks}
             quarter={quarter}
             onHabit={() => setHabitDialog("new")}
             onManual={() => setMovementDialog("new")}
@@ -328,6 +338,15 @@ export function Workspace({
             onGoal={(areaId, goal, selectedQuarter) =>
               setGoalDialog({ areaId, goal, quarter: selectedQuarter })
             }
+          />
+        )}
+        {tab === "tasks" && (
+          <TasksPage
+            locale={locale}
+            areas={areas}
+            projects={projects}
+            tasks={goalTasks}
+            onGoals={() => go("goals")}
           />
         )}
         {tab === "habits" && (
@@ -382,17 +401,18 @@ export function Workspace({
         </div>
         </Suspense>
       </main>
-      <nav className="bottom-nav" style={{ "--active-index": activeIndex } as React.CSSProperties}>
+      <nav className="bottom-nav" style={{ "--active-index": activeIndex, "--nav-count": nav.length } as React.CSSProperties}>
         {activeIndex >= 0 && <span className="bottom-nav-indicator" aria-hidden="true" />}
         {nav.map((item) => (
           <button
             key={item.tab}
-            aria-label={tx(locale, item.label)}
+            aria-label={navLabel(locale, item.label, item.badge)}
             className={tab === item.tab ? "active" : ""}
             aria-current={tab === item.tab ? "page" : undefined}
             onClick={() => go(item.tab)}
           >
             {item.icon}
+            <NavBadge count={item.badge} />
             <span aria-hidden="true">{tx(locale, item.label)}</span>
           </button>
         ))}
