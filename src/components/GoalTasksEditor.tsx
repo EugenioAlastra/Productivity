@@ -1,8 +1,6 @@
-import { useState } from "react";
-import { ImagePlus, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { createId } from "../db";
 import type { GoalTask } from "../domain";
-import { isImageDataUrl, readGoalImage } from "../goalImage";
 import { validTask } from "../goalTasks";
 import type { Locale } from "../app/shared";
 import { formatDisplayDate } from "../dates";
@@ -83,63 +81,5 @@ export function GoalTasksEditor({
         {tx(locale, "addTask")}
       </button>
     </fieldset>
-  );
-}
-
-export function GoalImageField({
-  locale,
-  value,
-  onChange,
-}: {
-  locale: Locale;
-  value?: string;
-  onChange: (value?: string) => void;
-}) {
-  const [error, setError] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="goal-image-field">
-      {isImageDataUrl(value) && <img src={value} alt="" />}
-      <div className="toolbar-actions">
-        <label className="ghost goal-image-button" aria-busy={busy}>
-          <ImagePlus aria-hidden="true" />
-          {tx(locale, value ? "changePhoto" : "addPhoto")}
-          <input
-            type="file"
-            accept="image/*"
-            disabled={busy}
-            onChange={async (event) => {
-              const input = event.target;
-              const file = input.files?.[0];
-              if (!file) return;
-              setBusy(true);
-              setError(false);
-              try {
-                onChange(await readGoalImage(file));
-              } catch {
-                setError(true);
-              } finally {
-                setBusy(false);
-                input.value = "";
-              }
-            }}
-          />
-        </label>
-        {value && (
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => onChange(undefined)}
-          >
-            {tx(locale, "removePhoto")}
-          </button>
-        )}
-      </div>
-      {error && (
-        <p className="field-error" role="alert">
-          {tx(locale, "photoError")}
-        </p>
-      )}
-    </div>
   );
 }

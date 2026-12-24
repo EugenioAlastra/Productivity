@@ -1,4 +1,4 @@
-/** Longest side of a stored goal photo, in pixels. */
+/** Longest side of a stored cover photo, in pixels. */
 export const IMAGE_MAX_SIDE = 1000;
 /** Target size of the stored data URL (about 150 KB of image). */
 export const IMAGE_MAX_CHARS = 200_000;
@@ -34,7 +34,7 @@ export function compressToLimit(
 }
 
 /** Reads a photo from the device and returns a small JPEG data URL. */
-export async function readGoalImage(file: Blob): Promise<string> {
+export async function readCoverImage(file: Blob): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();

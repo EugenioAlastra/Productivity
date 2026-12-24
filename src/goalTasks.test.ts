@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Area, GoalTask, Project } from "./domain";
 import { finishesGoal, goalProgress, taskBoard, validTask } from "./goalTasks";
-import { compressToLimit, fitWithin, isImageDataUrl } from "./goalImage";
+import { compressToLimit, fitWithin, isImageDataUrl } from "./coverImage";
 
 const goal = (changes: Partial<Project> = {}): Project => ({
   id: "g",
@@ -69,7 +69,7 @@ describe("panel de tareas", () => {
   });
 });
 
-describe("foto de una meta", () => {
+describe("foto de portada", () => {
   it("reduce sin deformar ni agrandar", () => {
     expect(fitWithin(4000, 3000, 1000)).toEqual({ width: 1000, height: 750 });
     expect(fitWithin(300, 200, 1000)).toEqual({ width: 300, height: 200 });

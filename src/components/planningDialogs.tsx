@@ -15,22 +15,37 @@ import {
 import { localizedAreaName, restReasonLabel } from "../app/format";
 import { type Locale, colors, rebalanceGoalWeights } from "../app/shared";
 import { DateInput, Modal } from "./ui";
-import { GoalImageField, GoalTasksEditor } from "./GoalExtras";
+import { CoverImageField } from "./CoverImageField";
+import { GoalTasksEditor } from "./GoalTasksEditor";
 import { tasksOfGoal, validTask } from "../goalTasks";
 import { tx } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
 
-export function AreaDialog({
-  locale,
-  existing,
-  quarterId,
-  onClose,
-}: {
+interface AreaDialogProps {
   locale: Locale;
   existing?: Area;
   quarterId: string;
   onClose: () => void;
-}) {
+}
+/** Loads the area's photo before showing its form. */
+export function AreaDialog(props: AreaDialogProps) {
+  const areaId = props.existing?.id;
+  const cover = useLiveQuery(
+    async () => ({
+      dataUrl: areaId ? (await db.areaImages.get(areaId))?.dataUrl : undefined,
+    }),
+    [areaId],
+  );
+  return cover ? <AreaForm {...props} storedImage={cover.dataUrl} /> : null;
+}
+function AreaForm({
+  locale,
+  existing,
+  quarterId,
+  onClose,
+  storedImage,
+}: AreaDialogProps & { storedImage?: string }) {
+  const [image, setImage] = useState(storedImage);
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [desiredState, setDesiredState] = useState(
@@ -55,8 +70,9 @@ export function AreaDialog({
         onSubmit={async (event) => {
           event.preventDefault();
           const now = new Date().toISOString();
+          const id = existing?.id ?? createId();
           await db.areas.put({
-            id: existing?.id ?? createId(),
+            id,
             quarterId,
             year: existing?.year ?? Number(quarterId.slice(0, 4)),
             name: name.trim(),
@@ -66,6 +82,9 @@ export function AreaDialog({
             archived: false,
             createdAt: existing?.createdAt ?? now,
           });
+          if (image && image !== storedImage)
+            await db.areaImages.put({ id, dataUrl: image, updatedAt: now });
+          else if (!image && storedImage) await db.areaImages.delete(id);
           onClose();
         }}
       >
@@ -94,6 +113,7 @@ export function AreaDialog({
             onChange={(event) => setDesiredState(event.target.value)}
           />
         </label>
+        <CoverImageField locale={locale} value={image} onChange={setImage} />
         <label>
           {tx(locale, "color")}
           <input
@@ -130,25 +150,20 @@ interface GoalDialogProps {
   quarter: ReturnType<typeof quarterFor>;
   onClose: () => void;
 }
-/** Loads the goal's tasks and photo before showing its form. */
+/** Loads the goal's tasks before showing its form. */
 export function GoalDialog(props: GoalDialogProps) {
   const goalId = props.existing?.id;
-  const extras = useLiveQuery(
+  const tasks = useLiveQuery(
     async () =>
       goalId
-        ? {
-            tasks: tasksOfGoal(
-              await db.goalTasks.where("projectId").equals(goalId).toArray(),
-              goalId,
-            ),
-            image: (await db.goalImages.get(goalId))?.dataUrl,
-          }
-        : { tasks: [], image: undefined },
+        ? tasksOfGoal(
+            await db.goalTasks.where("projectId").equals(goalId).toArray(),
+            goalId,
+          )
+        : [],
     [goalId],
   );
-  return extras ? (
-    <GoalForm {...props} storedTasks={extras.tasks} storedImage={extras.image} />
-  ) : null;
+  return tasks ? <GoalForm {...props} storedTasks={tasks} /> : null;
 }
 function GoalForm({
   locale,
@@ -157,12 +172,10 @@ function GoalForm({
   quarter,
   onClose,
   storedTasks,
-  storedImage,
-}: GoalDialogProps & { storedTasks: GoalTask[]; storedImage?: string }) {
+}: GoalDialogProps & { storedTasks: GoalTask[] }) {
   const [goalId] = useState(() => existing?.id ?? createId());
   const [tasks, setTasks] = useState(storedTasks);
   const [initialTaskIds] = useState(() => storedTasks.map((task) => task.id));
-  const [image, setImage] = useState(storedImage);
   const [name, setName] = useState(existing?.name ?? "");
   const [endDate, setEndDate] = useState(
     existing?.endDate ?? localDate(new Date()),
@@ -176,7 +189,7 @@ function GoalForm({
   const [reason, setReason] = useState(existing?.reason ?? "");
   const validDate = endDate >= quarter.startsAt && endDate <= quarter.endsAt;
   const valid = validDate && tasks.every((task) => validTask(task, endDate));
-  const saveExtras = async () => {
+  const saveTasks = async () => {
     const kept = new Set(tasks.map((task) => task.id));
     await db.goalTasks.bulkDelete(initialTaskIds.filter((id) => !kept.has(id)));
     for (const task of tasks) {
@@ -186,14 +199,6 @@ function GoalForm({
         if (!(await db.goalTasks.get(task.id)))
           await db.goalTasks.put({ ...task, name });
     }
-    if (image === storedImage) return;
-    if (image)
-      await db.goalImages.put({
-        id: goalId,
-        dataUrl: image,
-        updatedAt: new Date().toISOString(),
-      });
-    else await db.goalImages.delete(goalId);
   };
   const remove = async () => {
     if (!existing) return;
@@ -253,7 +258,7 @@ function GoalForm({
             quarterIds: [quarter.id],
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           });
-          await saveExtras();
+          await saveTasks();
           await rebalanceGoalWeights(areaId, quarter.id);
           onClose();
         }}
@@ -285,7 +290,6 @@ function GoalForm({
           tasks={tasks}
           onChange={setTasks}
         />
-        <GoalImageField locale={locale} value={image} onChange={setImage} />
         <details>
           <summary>{tx(locale, "details")}</summary>
           <label>
