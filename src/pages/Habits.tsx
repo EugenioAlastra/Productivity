@@ -16,10 +16,11 @@ import { runWithUndo } from "../app/undo";
 import { formatDisplayDate } from "../dates";
 import { RestPeriodDialog } from "../components/planningDialogs";
 import { restReasonLabel } from "../app/format";
-import { habitCompletionHistory, habitStreak } from "../habitAnalytics";
+import { habitCompletionHistory, habitStreak, singleHabitStreak } from "../habitAnalytics";
 import { localizedAreaName } from "../app/format";
 import { type Locale, useCurrentLocalDate } from "../app/shared";
 import { HabitHistoryChart } from "../components/charts";
+import { HabitMonthGrid } from "../components/HabitMonthGrid";
 import { DateInput, Empty, HabitQuick, StreakCounters } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
 
@@ -47,6 +48,7 @@ export function HabitsPage({
   onHabit: (habit: Habit | "new") => void;
 }) {
   const [filter, setFilter] = useState("all");
+  const toolbarRef = useRef<HTMLElement>(null);
   const habitFilterRef = useRef<HTMLDivElement>(null);
   const today = useCurrentLocalDate();
   const [date, setDate] = useState(today);
@@ -93,7 +95,7 @@ export function HabitsPage({
           {tx(locale, "addHabit")}
         </button>
       </header>
-      <section className="habit-date-toolbar">
+      <section className="habit-date-toolbar" ref={toolbarRef}>
         <div className="habit-date-selector" aria-label={tx(locale, "date")}>
           <button
           className="icon-button"
@@ -196,6 +198,7 @@ export function HabitsPage({
                       )}
                       locale={locale}
                       haptics={haptics}
+                      streak={singleHabitStreak(habit, logs, today, restPeriods)}
                     />
                     <button
                       className="text-button"
@@ -212,6 +215,22 @@ export function HabitsPage({
           </section>
         ))}
       </div>
+      <HabitMonthGrid
+        locale={locale}
+        habits={habits.filter(
+          (habit) => filter === "all" || habit.areaId === filter,
+        )}
+        logs={logs}
+        restPeriods={restPeriods}
+        today={today}
+        onDay={(day) => {
+          setDate(day);
+          toolbarRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
+        }}
+      />
       <HabitHistoryChart locale={locale} points={history} />
       <section className="panel rest-panel">
         <div className="panel-heading">

@@ -36,9 +36,42 @@ export interface RemoteStore {
 }
 
 export const PUSH_BATCH_SIZE = 500;
+/** Goal photos are heavy: a request also stops at about 2 MB of payload. */
+export const PUSH_BATCH_CHARS = 2_000_000;
+
+/** Splits the records by count and by size, keeping their order. */
+export function pushBatches(records: LocalSyncRecord[]) {
+  const batches: LocalSyncRecord[][] = [];
+  let size = 0;
+  for (const record of records) {
+    const chars = JSON.stringify(record.payload)?.length ?? 0;
+    const current = batches[batches.length - 1];
+    if (
+      !current ||
+      current.length >= PUSH_BATCH_SIZE ||
+      size + chars > PUSH_BATCH_CHARS
+    ) {
+      batches.push([record]);
+      size = chars;
+    } else {
+      current.push(record);
+      size += chars;
+    }
+  }
+  return batches;
+}
 
 export function pullCursorKey(ownerId: string) {
   return `pull-cursor:${ownerId}`;
+}
+
+/**
+ * Entity types known when the cursor was saved. An older version of the app
+ * skips the types it doesn't know, so after updating it must read everything
+ * once more instead of trusting its cursor.
+ */
+export function pullEntitiesKey(ownerId: string) {
+  return `pull-entities:${ownerId}`;
 }
 
 /** Two snapshots describe the same local version of a record. */
@@ -106,8 +139,7 @@ export async function pushPending(
     .filter((record) => !record.ownerId || record.ownerId === ownerId)
     .toArray();
   if (!pending.length) return 0;
-  for (let start = 0; start < pending.length; start += PUSH_BATCH_SIZE) {
-    const batch = pending.slice(start, start + PUSH_BATCH_SIZE);
+  for (const batch of pushBatches(pending)) {
     await remote.upsert(
       batch.map((record) => ({
         owner_id: ownerId,
@@ -150,7 +182,13 @@ export async function pullRemote(
   ownerId: string,
 ) {
   const cursorKey = pullCursorKey(ownerId);
-  const since = (await database.syncMeta.get(cursorKey))?.value;
+  const entitiesKey = pullEntitiesKey(ownerId);
+  const entities = SYNC_ENTITY_TABLES.join(",");
+  const sameEntities =
+    (await database.syncMeta.get(entitiesKey))?.value === entities;
+  const since = sameEntities
+    ? (await database.syncMeta.get(cursorKey))?.value
+    : undefined;
   const { rows, cursor } = await remote.fetchChanges(ownerId, since);
 
   const latest = new Map<string, LocalSyncRecord>();
@@ -190,7 +228,11 @@ export async function pullRemote(
     for (const [entityType, payloads] of puts)
       await database.table(entityType).bulkPut(payloads);
     await database.syncRecords.bulkPut(records);
-    if (cursor) await database.syncMeta.put({ key: cursorKey, value: cursor });
+    if (cursor)
+      await database.syncMeta.bulkPut([
+        { key: cursorKey, value: cursor },
+        { key: entitiesKey, value: entities },
+      ]);
     applied = records.length;
   }, database);
   return applied;

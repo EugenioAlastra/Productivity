@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   Archive,
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   CirclePlus,
@@ -18,7 +19,6 @@ import {
   goalsByDateForAreas,
   goalsDueWithin,
   localDate,
-  objectiveProgress,
   quarterIdForDate,
   quarterFor,
   quartersForYear,
@@ -40,9 +40,12 @@ import {
   rebalanceGoalWeights,
   useCurrentLocalDate,
 } from "../app/shared";
+import { AnimatedNumber } from "../components/AnimatedNumber";
 import { Empty, Modal, ProgressBar } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
-import { runWithUndo } from "../app/undo";
+import { completeGoal, reopenGoal, toggleGoalTask } from "../app/goalActions";
+import { isImageDataUrl } from "../goalImage";
+import { goalProgress, goalTaskCounts, tasksOfGoal } from "../goalTasks";
 
 export function GoalsPage({
   locale,
@@ -652,6 +655,7 @@ export function AreaRoadmap({
           .toArray(),
       [area.id],
     ) ?? [];
+  const goalIds = projects.map((goal) => goal.id).join(",");
   const metric = areaMetric(area, projects, quarter, new Date());
   const status = metric.status;
   const [showGoalCalendar, setShowGoalCalendar] = useState(false);
@@ -666,30 +670,12 @@ export function AreaRoadmap({
     });
     return () => cancelAnimationFrame(frame);
   }, [targetGoalId, projects, showGoalCalendar]);
-  const toggle = async (goal: Project) => {
-    if (goal.completed) {
-      await runWithUndo(locale, tx(locale, "goalReopenedToast"), async () => {
-        await db.projects.update(goal.id, {
-          completed: false,
-          completedAt: undefined,
-          progressOverride: goal.progressBeforeCompletion ?? 0,
-          progressBeforeCompletion: undefined,
-        });
-        return () => db.projects.put(goal);
-      });
-      return;
-    }
-    await db.projects.update(goal.id, {
-      completed: !goal.completed,
-      completedAt: !goal.completed ? new Date().toISOString() : undefined,
-      progressOverride: !goal.completed
-        ? 100
-        : (goal.progressBeforeCompletion ?? 0),
-      progressBeforeCompletion: !goal.completed
-        ? objectiveProgress(goal)
-        : undefined,
-    });
-  };
+  const goalTasks = useLiveQuery(() => db.goalTasks.toArray(), []) ?? [];
+  const images =
+    useLiveQuery(
+      () => db.goalImages.bulkGet(goalIds.split(",").filter(Boolean)),
+      [goalIds],
+    ) ?? [];
   return (
     <>
       <div className="toolbar-actions">
@@ -777,6 +763,10 @@ export function AreaRoadmap({
             const linked = habits.filter(
               (habit) => habit.projectId === goal.id,
             );
+            const steps = tasksOfGoal(goalTasks, goal.id);
+            const counts = goalTaskCounts(steps);
+            const progress = goalProgress(goal, steps);
+            const photo = images.find((item) => item?.id === goal.id)?.dataUrl;
             return (
               <article
                 id={`goal-${goal.id}`}
@@ -786,12 +776,19 @@ export function AreaRoadmap({
               >
                 <div className="roadmap-dot" />
                 <div className="roadmap-card">
+                  {isImageDataUrl(photo) && (
+                    <div className="goal-cover">
+                      <img src={photo} alt="" />
+                      <h2>{goal.name}</h2>
+                      <strong><AnimatedNumber value={progress} />%</strong>
+                    </div>
+                  )}
                   <span className="card-kicker">
                     {tx(locale, "goal")} · {formatDate(goal.endDate, locale)}
                   </span>
                   <div className="panel-heading">
                     <div>
-                      <h2>{goal.name}</h2>
+                      {!isImageDataUrl(photo) && <h2>{goal.name}</h2>}
                       <small>
                         {goal.completed
                           ? tx(locale, "done")
@@ -801,42 +798,42 @@ export function AreaRoadmap({
                       </small>
                     </div>
                   </div>
-                  <label className="roadmap-progress">
-                    <span>{tx(locale, "goalProgress")}</span>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="1"
-                      value={objectiveProgress(goal)}
-                      disabled={goal.completed}
+                  <div className="roadmap-progress">
+                    <span>
+                      {counts.total
+                        ? txf(locale, "tasksDoneOf", {
+                            done: String(counts.done),
+                            total: String(counts.total),
+                          })
+                        : tx(locale, "goalProgress")}
+                    </span>
+                    <progress
+                      max={100}
+                      value={progress}
                       aria-label={`${tx(locale, "goalProgress")}: ${goal.name}`}
-                      onChange={(event) =>
-                        void db.projects.update(goal.id, {
-                          progressOverride: Number(event.target.value),
-                        })
-                      }
                     />
-                    <div className="progress-number-control">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="1"
-                        value={objectiveProgress(goal)}
-                        disabled={goal.completed}
-                        aria-label={`${tx(locale, "goalProgress")} (%): ${goal.name}`}
-                        onChange={(event) => {
-                          const value = event.target.valueAsNumber;
-                          if (Number.isFinite(value))
-                            void db.projects.update(goal.id, {
-                              progressOverride: Math.min(100, Math.max(0, value)),
-                            });
-                        }}
-                      />
-                      <span>%</span>
-                    </div>
-                  </label>
+                    <strong><AnimatedNumber value={progress} />%</strong>
+                  </div>
+                  {steps.length > 0 && (
+                    <ul className="goal-steps">
+                      {steps.map((task) => (
+                        <li key={task.id} className={task.completed ? "done" : ""}>
+                          <button
+                            type="button"
+                            className="task-check"
+                            aria-pressed={task.completed}
+                            onClick={() => void toggleGoalTask(locale, task)}
+                          >
+                            <span className="check-button">
+                              {task.completed && <Check />}
+                            </span>
+                            <strong>{task.name}</strong>
+                          </button>
+                          <small>{formatDate(task.date, locale)}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {goal.measurableResult && <p>{goal.measurableResult}</p>}
                   {goal.completionCriteria && (
                     <div className="criterion">
@@ -851,7 +848,9 @@ export function AreaRoadmap({
                   <div className="goal-actions">
                     <button
                       className="text-button"
-                      onClick={() => void toggle(goal)}
+                      onClick={() => void (goal.completed
+                          ? reopenGoal(locale, goal)
+                          : completeGoal(goal))}
                     >
                       {goal.completed
                         ? tx(locale, "reopen")

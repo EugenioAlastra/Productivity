@@ -22,21 +22,32 @@ import {
   newUserFinanceOpeningFields,
 } from "../domain";
 import { formatDisplayDate, parseDisplayDate } from "../dates";
-import { monthName } from "../app/format";
+import { monthName, navLabel } from "../app/format";
 import {
   type Locale,
   type Tab,
   PROFILE_ID,
   updateProfile,
 } from "../app/shared";
-import { type CopyKey, tx } from "../i18n/copy";
+import { type CopyKey, tx, txf } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { habitFeedback } from "../app/habitFeedback";
+import type { SingleHabitStreak } from "../habitAnalytics";
 
+export function NavBadge({ count = 0 }: { count?: number }) {
+  if (!count) return null;
+  return (
+    <b className="nav-badge" aria-hidden="true">
+      {count > 9 ? "9+" : count}
+    </b>
+  );
+}
 export function Nav({
   tab,
   icon,
   label,
+  badge,
   current,
   onClick,
   locale,
@@ -44,6 +55,7 @@ export function Nav({
   tab: Tab;
   icon: React.ReactNode;
   label: CopyKey;
+  badge?: number;
   current: Tab;
   onClick: (tab: Tab) => void;
   locale: Locale;
@@ -51,10 +63,12 @@ export function Nav({
   return (
     <button
       className={`nav-button${tab === current ? " active" : ""}`}
+      aria-label={badge ? navLabel(locale, label, badge) : undefined}
       onClick={() => onClick(tab)}
     >
       {icon}
       <span>{tx(locale, label)}</span>
+      <NavBadge count={badge} />
     </button>
   );
 }
@@ -101,12 +115,12 @@ export function StreakCounter({
 }) {
   return (
     <div
-      className={`streak-counter ${className}`}
+      className={`streak-counter ${className}${days ? " lit" : ""}`}
       aria-label={`${tx(locale, label)}: ${days}`}
     >
       {icon}
       <span>{tx(locale, label)}</span>
-      <strong>{days}</strong>
+      <strong><AnimatedNumber value={days} /></strong>
     </div>
   );
 }
@@ -250,6 +264,28 @@ export function MonthSelector({
 function formatAmount(value: number, locale: Locale) {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
+function HabitStreakBadge({
+  streak,
+  locale,
+}: {
+  streak?: SingleHabitStreak;
+  locale: Locale;
+}) {
+  if (!streak?.count) return null;
+  const weeks = streak.unit === "weeks";
+  const label = txf(
+    locale,
+    weeks ? "habitStreakWeeks" : "habitStreakDays",
+    { count: String(streak.count) },
+  );
+  return (
+    <span className="habit-streak" role="img" aria-label={label} title={label}>
+      <Flame aria-hidden="true" />
+      {streak.count}
+      {weeks && ` ${tx(locale, "weeksShort")}`}
+    </span>
+  );
+}
 export function HabitQuick({
   habit,
   project,
@@ -257,6 +293,7 @@ export function HabitQuick({
   log,
   locale,
   haptics = true,
+  streak,
 }: {
   habit: Habit;
   project?: Project;
@@ -264,6 +301,7 @@ export function HabitQuick({
   log?: HabitLog;
   locale: Locale;
   haptics?: boolean;
+  streak?: SingleHabitStreak;
 }) {
   const kind = habitKind(habit);
   const done = Boolean(log?.completed);
@@ -284,6 +322,7 @@ export function HabitQuick({
           <strong>{habit.name}</strong>
           {project && <small>{project.name}</small>}
         </span>
+        <HabitStreakBadge streak={streak} locale={locale} />
       </button>
     );
   const value = log?.value ?? 0;
@@ -327,6 +366,7 @@ export function HabitQuick({
             <b style={{ width: `${progress}%` }} />
           </i>
         </span>
+        <HabitStreakBadge streak={streak} locale={locale} />
       </button>
       <div className="habit-stepper">
         <button

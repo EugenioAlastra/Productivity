@@ -129,6 +129,62 @@ export function habitStreak(
   }
 }
 
+export interface SingleHabitStreak {
+  count: number;
+  unit: "days" | "weeks";
+}
+
+/**
+ * Current streak of one habit. Days it isn't scheduled and paused days neither
+ * add nor break it, and today only counts once completed. "N times per week"
+ * habits without fixed days are measured in weeks that reach their target.
+ */
+export function singleHabitStreak(
+  habit: Habit,
+  logs: HabitLog[],
+  asOf: string,
+  restPeriods: RestPeriod[] = [],
+): SingleHabitStreak {
+  const createdAt = habit.createdAt.slice(0, 10);
+  const completed = new Set(
+    logs
+      .filter((log) => log.habitId === habit.id && log.completed)
+      .map((log) => log.date),
+  );
+  const cursor = new Date(`${asOf}T12:00:00`);
+  let count = 0;
+
+  if (habit.frequency === "weekly-count" && !habit.daysOfWeek?.length) {
+    const target = Math.max(1, habit.weeklyTarget ?? 1);
+    // Lunes de la semana en curso.
+    cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+    for (let currentWeek = true; ; currentWeek = false) {
+      const days = Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(cursor);
+        day.setDate(day.getDate() + index);
+        return localDate(day);
+      });
+      if (days[6] < createdAt) return { count, unit: "weeks" };
+      const done = days.filter(
+        (day) => day >= createdAt && day <= asOf && completed.has(day),
+      ).length;
+      const paused = days.some((day) => restPeriodFor(restPeriods, day));
+      if (done >= target) count += 1;
+      else if (!currentWeek && !paused) return { count, unit: "weeks" };
+      cursor.setDate(cursor.getDate() - 7);
+    }
+  }
+
+  for (; ; cursor.setDate(cursor.getDate() - 1)) {
+    const date = localDate(cursor);
+    if (date < createdAt) return { count, unit: "days" };
+    if (restPeriodFor(restPeriods, date) || !isHabitScheduled(habit, cursor))
+      continue;
+    if (completed.has(date)) count += 1;
+    else if (date !== asOf) return { count, unit: "days" };
+  }
+}
+
 export function habitBestStreak(
   habits: Habit[],
   logs: HabitLog[],
@@ -172,4 +228,68 @@ export function habitBestStreak(
   }
 
   return best;
+}
+
+export type HabitDayStatus = "done" | "missed" | "off" | "pending" | "future";
+
+export interface HabitMonthRow {
+  habit: Habit;
+  days: { date: string; status: HabitDayStatus }[];
+  /** Compliance of the month so far; undefined when no day counted yet. */
+  percentage?: number;
+}
+
+/**
+ * One row per habit and one column per day of `monthKey` (YYYY-MM). Days that
+ * weren't scheduled, were paused or precede the habit are "off". Habits
+ * measured "N times per week" without fixed days have no missed days: their
+ * percentage compares the times done with the share of the weekly target.
+ */
+export function habitMonthGrid(
+  habits: Habit[],
+  logs: HabitLog[],
+  monthKey: string,
+  asOf: string,
+  restPeriods: RestPeriod[] = [],
+): HabitMonthRow[] {
+  const [year, month] = monthKey.split("-").map(Number);
+  const dates = Array.from(
+    { length: new Date(year, month, 0).getDate() },
+    (_, index) => new Date(year, month - 1, index + 1, 12),
+  );
+  const completed = new Set(
+    logs
+      .filter((log) => log.completed && log.date.startsWith(monthKey))
+      .map((log) => `${log.date}:${log.habitId}`),
+  );
+  return habits.map((habit) => {
+    const flexible =
+      habit.frequency === "weekly-count" && !habit.daysOfWeek?.length;
+    let eligible = 0;
+    let done = 0;
+    const days = dates.map((day) => {
+      const date = localDate(day);
+      const counts =
+        scheduledHabitsForDate([habit], day, restPeriods).length > 0;
+      let status: HabitDayStatus;
+      if (date > asOf) status = "future";
+      else if (!counts) status = "off";
+      else if (completed.has(`${date}:${habit.id}`)) status = "done";
+      else if (date === asOf) status = "pending";
+      else status = flexible ? "off" : "missed";
+      if (status === "done") done += 1;
+      if (counts && status !== "future" && status !== "pending") eligible += 1;
+      return { date, status };
+    });
+    const expected = flexible
+      ? Math.max(1, Math.round((eligible * (habit.weeklyTarget ?? 1)) / 7))
+      : eligible;
+    return {
+      habit,
+      days,
+      percentage: eligible
+        ? Math.min(100, Math.round((done / expected) * 100))
+        : undefined,
+    };
+  });
 }

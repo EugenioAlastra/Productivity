@@ -10,6 +10,8 @@ import type {
   FinancialGoal,
   FinancialTransaction,
   FocusSession,
+  GoalImage,
+  GoalTask,
   Habit,
   HabitLog,
   Milestone,
@@ -51,6 +53,8 @@ export const SYNC_ENTITY_TABLES = [
   "usdHoldings",
   "usdInvestments",
   "restPeriods",
+  "goalTasks",
+  "goalImages",
 ] as const;
 
 export interface SyncMeta {
@@ -141,6 +145,8 @@ export class ProductivityDatabase extends Dexie {
   usdInvestments!: EntityTable<UsdInvestment, "id">;
   syncMeta!: EntityTable<SyncMeta, "key">;
   restPeriods!: EntityTable<RestPeriod, "id">;
+  goalTasks!: EntityTable<GoalTask, "id">;
+  goalImages!: EntityTable<GoalImage, "id">;
 
   constructor(databaseName = "productivity-local") {
     super(databaseName);
@@ -321,6 +327,10 @@ export class ProductivityDatabase extends Dexie {
     });
     this.version(9).stores({ syncMeta: "key" });
     this.version(10).stores({ restPeriods: "id, startDate, endDate" });
+    this.version(11).stores({
+      goalTasks: "id, projectId, date",
+      goalImages: "id",
+    });
     this.installSyncHooks();
   }
 

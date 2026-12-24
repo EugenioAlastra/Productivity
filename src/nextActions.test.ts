@@ -34,6 +34,15 @@ const base = {
 };
 
 describe("lo próximo", () => {
+  it("suma las tareas del día después de los hábitos pendientes", () => {
+    const actions = nextActions({
+      ...base,
+      pendingHabits: [habit("Leer")],
+      dueTasks: [{ id: "t", projectId: "g", name: "Rendir", date: "2026-08-10", completed: false, createdAt: "" }],
+    });
+    expect(actions.map((action) => action.kind)).toEqual(["pendingHabits", "dueTasks"]);
+  });
+
   it("sin áreas propone crear la primera y nada más", () => {
     expect(nextActions({ ...base, areasCount: 0 })).toEqual([{ kind: "createArea" }]);
   });

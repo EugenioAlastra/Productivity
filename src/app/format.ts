@@ -3,7 +3,7 @@ import { type AreaStatus, type FinancialClassification, type RestReason } from "
 import { formatDisplayDate } from "../dates";
 import { type SyncViewState } from "../supabase";
 import { type Locale } from "./shared";
-import { tx } from "../i18n/copy";
+import { type CopyKey, tx, txf } from "../i18n/copy";
 
 export function quarterCalendarMonths(startsAt: string) {
   const [year, month] = startsAt.split("-").map(Number);
@@ -175,4 +175,11 @@ export function daysUntil(value: string) {
 
 export function restReasonLabel(locale: Locale, reason: RestReason) {
   return tx(locale, `restReason_${reason}` as const);
+}
+
+/** Section name for screen readers, with the number of tasks due if any. */
+export function navLabel(locale: Locale, label: CopyKey, badge = 0) {
+  return badge
+    ? `${tx(locale, label)}: ${txf(locale, "tasksDue", { count: String(badge) })}`
+    : tx(locale, label);
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowRight,
+  CheckCheck,
   ChevronDown,
   CirclePlus,
   Palmtree,
@@ -9,6 +10,7 @@ import {
 import {
   type Area,
   type FinancialTransaction,
+  type GoalTask,
   type Habit,
   type HabitLog,
   type Profile,
@@ -17,6 +19,7 @@ import {
   financialSummary,
   isHabitScheduled,
   localDate,
+  pendingHabitCompletions,
   quarterFor,
   restPeriodFor,
   shouldOfferLegacyFinanceReset,
@@ -27,7 +30,7 @@ import {
   goalDeadlineCounts,
   nextActions,
 } from "../nextActions";
-import { habitStreak } from "../habitAnalytics";
+import { habitStreak, singleHabitStreak } from "../habitAnalytics";
 import { formatLongDate, moneyFormatter } from "../app/format";
 import {
   type Locale,
@@ -46,6 +49,7 @@ import {
 } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
 import { db } from "../db";
+import { habitFeedback } from "../app/habitFeedback";
 import { runWithUndo } from "../app/undo";
 import { RestPeriodDialog } from "../components/planningDialogs";
 import { restReasonLabel } from "../app/format";
@@ -60,6 +64,7 @@ export function Today({
   bestStreak,
   finances,
   restPeriods,
+  dueTasks,
   quarter,
   onHabit,
   onManual,
@@ -74,6 +79,7 @@ export function Today({
   bestStreak: number;
   finances: FinancialTransaction[];
   restPeriods: RestPeriod[];
+  dueTasks: GoalTask[];
   quarter: ReturnType<typeof quarterFor>;
   onHabit: () => void;
   onManual: () => void;
@@ -96,6 +102,21 @@ export function Today({
   const restToday = restPeriodFor(restPeriods, today);
   const [restDialog, setRestDialog] = useState(false);
   const haptics = profile.hapticsEnabled !== false;
+  const completeAllHabits = () =>
+    runWithUndo(locale, tx(locale, "allHabitsCompletedToast"), async () => {
+      const completions = pendingHabitCompletions(scheduled, logs, today);
+      const ids = completions.map((log) => log.id);
+      const previous = (await db.habitLogs.bulkGet(ids)).filter(
+        (log) => log !== undefined,
+      );
+      habitFeedback(true, haptics);
+      await db.habitLogs.bulkPut(completions);
+      return () =>
+        db.transaction("rw", db.habitLogs, async () => {
+          await db.habitLogs.bulkDelete(ids);
+          await db.habitLogs.bulkPut(previous);
+        });
+    });
   const monthKey = today.slice(0, 7);
   const monthly = finances.filter((item) => item.date.startsWith(monthKey));
   const summary = financialSummary(monthly);
@@ -175,6 +196,7 @@ export function Today({
       <NextUp
         locale={locale}
         counts={goalDeadlineCounts(quarterGoals, today)}
+        dueTasks={dueTasks.length}
         actions={nextActions({
           today,
           areasCount: areas.length,
@@ -182,10 +204,12 @@ export function Today({
           pendingHabits: restToday ? [] : pendingHabits,
           goals: quarterGoals,
           transactions: finances,
-        })}
+          dueTasks,
+        }, 4)}
         onAction={(action) => {
           if (action.kind === "createHabit") onHabit();
           else if (action.kind === "logMoney") onManual();
+          else if (action.kind === "dueTasks") onNavigate("tasks");
           else if (action.kind === "pendingHabits")
             document
               .querySelector(".today-habits")
@@ -203,11 +227,23 @@ export function Today({
                 {tx(locale, "completed")}
               </small>
             </div>
-            <StreakCounters
-              locale={locale}
-              currentDays={streak}
-              bestDays={bestStreak}
-            />
+            <div className="today-habits-aside">
+              <StreakCounters
+                locale={locale}
+                currentDays={streak}
+                bestDays={bestStreak}
+              />
+              {pendingHabits.length > 0 && (
+                <button
+                  type="button"
+                  className="text-button complete-all-habits"
+                  onClick={() => void completeAllHabits()}
+                >
+                  <CheckCheck aria-hidden="true" />
+                  {tx(locale, "completeAllHabits")}
+                </button>
+              )}
+            </div>
           </div>
           <div className="today-habit-section">
             {areas.map((area) => {
@@ -229,6 +265,7 @@ export function Today({
                       log={logFor(habit)}
                       locale={locale}
                       haptics={haptics}
+                      streak={singleHabitStreak(habit, logs, today, restPeriods)}
                     />
                   ))}
                 </div>
@@ -259,6 +296,7 @@ export function Today({
                         log={logFor(habit)}
                         locale={locale}
                         haptics={haptics}
+                        streak={singleHabitStreak(habit, logs, today, restPeriods)}
                       />
                     ))}
                   </div>
@@ -367,6 +405,12 @@ function nextActionText(locale: Locale, action: NextAction) {
         detail: action.names.join(" · "),
         cta: tx(locale, "goToHabits"),
       };
+    case "dueTasks":
+      return {
+        title: txf(locale, "nextDueTasks", { count: String(action.count) }),
+        detail: action.names.join(" · "),
+        cta: tx(locale, "goToTasks"),
+      };
     case "overdueGoal":
       return {
         title: txf(locale, "nextOverdueGoal", { name: action.name }),
@@ -405,11 +449,13 @@ function NextUp({
   locale,
   actions,
   counts,
+  dueTasks,
   onAction,
 }: {
   locale: Locale;
   actions: NextAction[];
   counts: GoalDeadlineCounts;
+  dueTasks: number;
   onAction: (action: NextAction) => void;
 }) {
   // Plegado por defecto para no empujar el registro hacia abajo; abierto
@@ -435,6 +481,11 @@ function NextUp({
           {tx(locale, "nextUp")}
         </span>
         <span className="next-up-counts">
+          {dueTasks > 0 && (
+            <span className="next-up-count tasks">
+              {txf(locale, "tasksDue", { count: String(dueTasks) })}
+            </span>
+          )}
           {counts.overdue > 0 && (
             <span className="next-up-count overdue">
               {txf(locale, "overdueCount", { count: String(counts.overdue) })}
@@ -445,7 +496,7 @@ function NextUp({
               {txf(locale, "upcomingCount", { count: String(counts.upcoming) })}
             </span>
           )}
-          {!counts.overdue && !counts.upcoming && (
+          {!counts.overdue && !counts.upcoming && !dueTasks && (
             <span className="next-up-count calm">
               {tx(locale, "noDeadlines")}
             </span>

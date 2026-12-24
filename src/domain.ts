@@ -121,6 +121,25 @@ export interface Project {
   quarterIds?: string[];
 }
 
+/** Step of a goal, assigned to a day. Its area is the goal's. */
+export interface GoalTask {
+  id: string;
+  projectId: string;
+  name: string;
+  date: string;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
+}
+
+/** Cover photo of a goal, stored apart so editing the goal doesn't resend it. */
+export interface GoalImage {
+  /** Same id as the goal. */
+  id: string;
+  dataUrl: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -905,6 +924,31 @@ export function habitLogFor(
     completed: habitValueCompletes(habit, value),
     ...(kind === "check" ? {} : { value }),
   };
+}
+
+/**
+ * Logs that complete every still-pending habit of a day. Quantities reach their
+ * target; habits to reduce keep the recorded value unless it exceeds the limit.
+ */
+export function pendingHabitCompletions(
+  habits: Pick<Habit, "id" | "kind" | "target">[],
+  logs: HabitLog[],
+  date: string,
+): HabitLog[] {
+  return habits.flatMap((habit) => {
+    const dayLogs = logs.filter(
+      (log) => log.habitId === habit.id && log.date === date,
+    );
+    if (dayLogs.some((log) => log.completed)) return [];
+    const kind = habitKind(habit);
+    const value =
+      kind === "reduce"
+        ? Math.min(dayLogs[0]?.value ?? 0, habit.target ?? 0)
+        : kind === "quantity"
+          ? (habit.target ?? 1)
+          : 1;
+    return [habitLogFor(habit, date, value)];
+  });
 }
 
 export function restPeriodFor(periods: RestPeriod[], date: string) {

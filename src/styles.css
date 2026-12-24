@@ -102,7 +102,7 @@ textarea { min-height: 130px; resize: vertical; }
 .task-row div { display: flex; flex-direction: column; gap: 4px; }
 .task-row small { color: var(--muted); }
 .task-row.completed strong { text-decoration: line-through; color: var(--muted); }
-.check-button { width: 25px; height: 25px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; cursor: pointer; }
+.check-button { flex: none; width: 25px; height: 25px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; cursor: pointer; }
 .habit-row { width: 100%; min-height: 58px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 14px; display: flex; align-items: center; gap: 11px; padding: 10px 12px; cursor: pointer; text-align: left; }
 .habit-row > span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--surface); color: var(--accent); }
 .habit-row div { display: flex; flex-direction: column; }
@@ -149,10 +149,12 @@ textarea { min-height: 130px; resize: vertical; }
 .habit-filter-carousel .habit-filters button { flex:0 0 auto; scroll-snap-align:start; transition:border-color .18s ease,background .18s ease,color .18s ease }
 .filter-scroll-button { width:42px; min-width:42px; padding:0; display:grid; place-items:center; border:1px solid var(--border); border-radius:13px; color:var(--accent); background:var(--surface-2); box-shadow:0 5px 14px rgba(0,0,0,.08) }
 .filter-scroll-button:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--surface-2)) }
-.roadmap-progress { display:grid; grid-template-columns:auto minmax(150px,1fr) 5rem; align-items:center; gap:.8rem; margin:.8rem 0 .2rem; color:var(--muted); font-size:.82rem }
-.roadmap-progress input[type="range"] { width:100%; min-height:24px; accent-color:var(--accent); cursor:pointer }
-.progress-number-control { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.25rem; color:var(--text); font-weight:800 }
-.progress-number-control input { min-height:34px !important; padding:.3rem .35rem; text-align:right; font-weight:800 }
+.roadmap-progress { display:grid; grid-template-columns:auto minmax(80px,1fr) auto; align-items:center; gap:.8rem; margin:.8rem 0 .2rem; color:var(--muted); font-size:.82rem }
+.roadmap-progress strong { color:var(--text) }
+.roadmap-progress progress { width:100%; height:8px; appearance:none; border:0; border-radius:999px; overflow:hidden; background:var(--surface-2) }
+.roadmap-progress progress::-webkit-progress-bar { background:var(--surface-2) }
+.roadmap-progress progress::-webkit-progress-value { background:var(--accent); border-radius:999px; transition:width .25s ease }
+.roadmap-progress progress::-moz-progress-bar { background:var(--accent) }
 .roadmap-item:focus { outline:3px solid color-mix(in srgb,var(--accent),white 20%); outline-offset:5px }
 .amount-calculator-control { display:grid; grid-template-columns:minmax(0,1fr) 42px; gap:.45rem; align-items:center }
 .calculator-trigger { width:42px; min-width:42px; padding:0; display:grid; place-items:center; border:1px solid var(--border); border-radius:12px; color:var(--accent); background:var(--surface-2) }
@@ -361,7 +363,7 @@ textarea { min-height: 130px; resize: vertical; }
   .app-shell { display: block; }
   .sidebar { display: none; }
   .workspace { padding: 28px 18px 96px; }
-  .bottom-nav { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; height: calc(68px + env(safe-area-inset-bottom)); padding: 8px 18px env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--surface), transparent 5%); border-top: 1px solid var(--border); backdrop-filter: blur(14px); }
+  .bottom-nav { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; height: calc(68px + env(safe-area-inset-bottom)); padding: 8px 18px env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(var(--nav-count, 6), minmax(0, 1fr)); background: color-mix(in srgb, var(--surface), transparent 5%); border-top: 1px solid var(--border); backdrop-filter: blur(14px); }
   .bottom-nav button { border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; border-radius: 12px; }
   .bottom-nav button.active { color: var(--accent); background: color-mix(in srgb, var(--accent), transparent 88%); }
   .mobile-settings-button { position:fixed; z-index:6; top:calc(10px + env(safe-area-inset-top)); left:10px; width:42px; height:42px; padding:0; display:grid; place-items:center; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:color-mix(in srgb,var(--surface),transparent 5%); backdrop-filter:blur(14px) }
@@ -484,7 +486,7 @@ html { font-size: 15px }
 .habit-today-group + .habit-today-group { margin-top: .8rem }
 .habit-today-group h3 { margin: .2rem 0 .35rem; color: var(--muted) }
 .habit-quick { width: 100%; display: flex; align-items: center; gap: .65rem; padding: .45rem .2rem; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line) }
-.habit-quick > span:last-child { display: grid; gap: .05rem }
+.habit-quick > span:not(.check-button):not(.habit-streak) { display: grid; gap: .05rem; min-width: 0 }
 .habit-quick.done strong { text-decoration: line-through; opacity: .65 }
 .compact-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem }
 .finance-balance-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); column-gap:1rem }
@@ -585,7 +587,13 @@ html { font-size: 15px }
 .streak-counter svg { width:23px; height:23px; color:var(--accent) }
 .best-streak-counter svg { color:color-mix(in srgb,var(--accent) 72%,var(--text)) }
 .streak-counter strong { min-width:2.2rem; padding:.38rem .6rem; border:1px solid color-mix(in srgb,var(--accent) 62%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--accent) 10%,var(--surface-2)); color:var(--text); text-align:center; font-size:1.08rem; line-height:1 }
-.today-habits .panel-heading { align-items:flex-start; gap:.75rem }
+.today-habits .panel-heading { flex-wrap:wrap; align-items:flex-start; gap:.75rem }
+.today-habits .panel-heading > div:first-child { flex:1 1 110px }
+.today-habits-aside { flex:0 0 auto; margin-left:auto }
+.today-habits-aside { display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; min-width:0 }
+.today-habits .panel-heading .complete-all-habits { display:inline-flex; align-items:center; gap:.3rem; min-height:32px; padding:0 .35rem; color:var(--muted); font-size:.76rem; font-weight:600; white-space:nowrap }
+.complete-all-habits:hover { color:var(--text) }
+.complete-all-habits svg { width:15px; height:15px }
 .habit-filters { margin-bottom:.75rem }
 .habit-area-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:.75rem; min-width:0; max-width:100% }
 .habit-area-grid > * { min-width:0 }
@@ -595,11 +603,13 @@ html { font-size: 15px }
 .habit-managed-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem }
 .habit-history { margin-top:1rem; min-width:0 }
 .habit-history-viewport { display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center; gap:.45rem; margin-top:.65rem }
-.habit-history-scroll { width:100%; max-width:100%; min-width:0; overflow-x:auto; padding-bottom:.4rem; scrollbar-width:none; scroll-behavior:smooth; overscroll-behavior-inline:contain }
+.habit-history-scroll { display:flex; width:100%; max-width:100%; min-width:0; overflow-x:auto; padding-bottom:.4rem; scrollbar-width:none; scroll-behavior:smooth; overscroll-behavior-inline:contain }
 .habit-history-scroll::-webkit-scrollbar { display:none }
 .history-scroll-button { width:42px; min-width:42px; padding:0; display:grid; place-items:center; border:1px solid var(--border); border-radius:13px; color:var(--accent); background:var(--surface-2); box-shadow:0 5px 14px rgba(0,0,0,.08) }
 .history-scroll-button:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--surface-2)) }
-.habit-history-scroll svg { display:block; height:220px }
+.habit-history-scroll svg { display:block; flex:none; height:220px }
+/* Espacio final para que hoy quede centrado también a fin de trimestre. */
+.habit-history-scroll::after { content:""; flex:0 0 calc(50% - 20px) }
 .habit-history-scroll line { stroke:var(--line); stroke-width:1 }
 .habit-history-scroll .habit-history-today { stroke:var(--accent); stroke-width:1.5; stroke-dasharray:4 5; opacity:.45 }
 .habit-history-scroll text { fill:var(--muted); font-size:9px }
@@ -769,6 +779,7 @@ html { font-size: 15px }
 }
 @media (max-width: 520px) {
   .today-habits .panel-heading { flex-wrap:wrap }
+  .today-habits-aside { width:100% }
   .today-habits .streak-counters { width:100%; justify-content:space-between }
   .streak-counters { gap:.4rem }
   .streak-counter { min-width:0; padding-left:.5rem; font-size:.69rem; letter-spacing:.035em }
@@ -1015,13 +1026,13 @@ html { scroll-behavior: smooth; }
 :root.navigating .mobile-settings-button { view-transition-name: settings-button; }
 :root.navigating .sidebar { view-transition-name: sidebar; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(page) { animation-duration: .3s; }
+::view-transition-group(page) { animation-duration: .46s; }
 ::view-transition-old(bottom-nav), ::view-transition-old(settings-button), ::view-transition-old(sidebar) { display: none; }
 ::view-transition-new(bottom-nav), ::view-transition-new(settings-button), ::view-transition-new(sidebar) { animation: none; }
 ::view-transition-group(bottom-nav), ::view-transition-group(settings-button), ::view-transition-group(sidebar) { animation: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"])::view-transition-old(page) { animation: page-out-forward .16s cubic-bezier(.4,0,1,1) both; }
-  :root:not([data-motion="off"])::view-transition-new(page) { animation: page-in-forward .3s cubic-bezier(.2,.9,.3,1) both; }
+  :root:not([data-motion="off"])::view-transition-old(page) { animation: page-out-forward .2s cubic-bezier(.4,0,.8,.6) both; }
+  :root:not([data-motion="off"])::view-transition-new(page) { animation: page-in-forward .46s var(--ease-out) both; }
   :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-old(page) { animation-name: page-out-back; }
   :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-new(page) { animation-name: page-in-back; }
   /* Sin View Transitions: la página nueva entra deslizando desde su lado. */
@@ -1038,7 +1049,7 @@ html { scroll-behavior: smooth; }
 @media (max-width: 900px) {
   .bottom-nav button.active { background: transparent; }
   .bottom-nav button { position: relative; z-index: 1; }
-  .bottom-nav-indicator { position: absolute; z-index: 0; top: 8px; left: 18px; bottom: env(safe-area-inset-bottom); width: calc((100% - 36px) / 5); border-radius: 12px; background: color-mix(in srgb, var(--accent), transparent 88%); transform: translateX(calc(var(--active-index, 0) * 100%)); pointer-events: none; }
+  .bottom-nav-indicator { position: absolute; z-index: 0; top: 8px; left: 18px; bottom: env(safe-area-inset-bottom); width: calc((100% - 36px) / var(--nav-count, 6)); border-radius: 12px; background: color-mix(in srgb, var(--accent), transparent 88%); transform: translateX(calc(var(--active-index, 0) * 100%)); pointer-events: none; }
 }
 @media (min-width: 901px) { .bottom-nav-indicator { display: none; } }
 
@@ -1053,3 +1064,126 @@ html { scroll-behavior: smooth; }
 .modal:has(.pdf-preview) { width: min(760px, 100%); }
 .pdf-mode button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 .pdf-mode button svg { width: 17px; height: 17px; }
+
+/* ---- Racha por hábito, tareas, fotos y grilla mensual ---- */
+.habit-streak { display: inline-flex; align-items: center; gap: .2rem; flex: none; margin-left: auto; color: var(--muted); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.compact-ui .habit-streak svg { width: 15px; height: 15px; color: var(--accent); }
+
+.nav-badge { min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: .68rem; line-height: 1; }
+.nav-button .nav-badge { margin-left: auto; }
+.bottom-nav .nav-badge { position: absolute; top: 2px; left: calc(50% + 5px); min-width: 16px; height: 16px; padding: 0 4px; font-size: .6rem; }
+@media (max-width: 420px) {
+  .bottom-nav { padding-inline: 8px; }
+  .bottom-nav-indicator { left: 8px; width: calc((100% - 16px) / var(--nav-count, 6)); }
+}
+
+.task-group { margin-bottom: 1.2rem; }
+.task-group h2 { margin: 0 0 .55rem; }
+.task-group h2 small { color: var(--muted); font-weight: 600; }
+.task-group.overdue h2 { color: #e2848c; }
+.task-group > summary { padding: .5rem 0; color: var(--muted); font-weight: 700; cursor: pointer; }
+.task-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.task-card { display: grid; gap: .3rem; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.task-group.overdue .task-card { border-color: color-mix(in srgb, #e5484d, transparent 55%); }
+.task-check { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .2rem 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.task-check strong { min-width: 0; overflow-wrap: anywhere; }
+.task-card.done .task-check strong, .goal-steps .done strong { text-decoration: line-through; opacity: .65; }
+.task-check[aria-pressed="true"] .check-button { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; padding-left: calc(25px + .65rem); color: var(--muted); font-size: .8rem; }
+.task-area { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .5rem; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-weight: 600; }
+.task-area i { width: 8px; height: 8px; border-radius: 50%; }
+.task-goal { min-width: 0; overflow-wrap: anywhere; }
+.task-date { margin-left: auto; white-space: nowrap; }
+.compact-ui button.task-date { display: inline-flex; align-items: center; gap: .3rem; min-height: 34px; padding: 0 .5rem; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); font-size: .8rem; cursor: pointer; }
+.compact-ui button.task-date svg { width: 14px; height: 14px; }
+
+.goal-steps { list-style: none; margin: .6rem 0; padding: 0; }
+.goal-steps li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-top: 1px solid var(--line); }
+.goal-cover { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: .8rem; height: clamp(130px, 26vw, 210px); margin-bottom: .8rem; padding: .8rem 1rem; border-radius: 12px; overflow: hidden; isolation: isolate; color: #fff; }
+.goal-cover::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 20%, rgba(0,0,0,.78)); }
+.goal-cover img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.roadmap-card .goal-cover h2 { margin: 0; color: #fff; overflow-wrap: anywhere; }
+.goal-cover strong { font-size: 1.15rem; }
+
+.goal-tasks-editor { display: grid; gap: .6rem; min-width: 0; margin: 0; padding: .8rem; border: 1px solid var(--border); border-radius: 12px; }
+.goal-tasks-editor legend { padding: 0 .3rem; font-weight: 700; }
+.goal-tasks-editor > small { color: var(--muted); }
+.goal-tasks-editor > .ghost, .goal-image-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.goal-task-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: .45rem; align-items: center; }
+.goal-task-row .field-error { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 560px) {
+  .goal-task-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .goal-task-row > input { grid-column: 1 / -1; }
+}
+.goal-image-field { display: grid; gap: .5rem; }
+.goal-image-field img { width: 100%; height: 150px; object-fit: cover; border-radius: 12px; }
+.modal .goal-image-button { position: relative; min-height: 38px; cursor: pointer; }
+.goal-image-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.goal-image-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.habit-grid-panel { min-width: 0; margin-top: 1rem; }
+.habit-grid-panel .panel-heading { flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+.habit-grid-month { display: flex; align-items: center; gap: .4rem; }
+.habit-grid-month strong { min-width: 8.5rem; text-align: center; }
+.habit-grid-scroll { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; }
+.habit-grid-scroll table { border-collapse: separate; border-spacing: 0; }
+.habit-grid-scroll th, .habit-grid-scroll td { padding: 2px; font-size: .74rem; font-weight: 600; text-align: center; }
+.habit-grid-scroll tr > th:first-child { position: sticky; left: 0; z-index: 1; padding-right: .6rem; background: var(--surface); text-align: left; }
+.habit-grid-scroll tbody th { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: clamp(130px, 38vw, 230px); min-height: 28px; }
+.habit-grid-scroll tbody th span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.habit-grid-scroll tbody th small { color: var(--muted); }
+.compact-ui .habit-grid-scroll thead button { width: 24px; min-height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: .72rem; cursor: pointer; }
+.compact-ui .habit-grid-scroll thead [aria-current] button { background: var(--accent); color: var(--accent-text); }
+.habit-grid-scroll thead button:disabled { opacity: .4; cursor: default; }
+.habit-grid-scroll td { cursor: pointer; }
+.grid-day { display: inline-block; width: 18px; height: 18px; border: 1px solid transparent; border-radius: 5px; vertical-align: middle; }
+.grid-day.done { background: var(--accent); }
+.grid-day.missed, .grid-day.pending { border-color: color-mix(in srgb, var(--muted), transparent 35%); }
+.grid-day.pending { border-style: dashed; }
+.grid-day.off { background: radial-gradient(circle, var(--muted) 0 2px, transparent 2.5px); }
+.habit-grid-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .7rem 0 0; color: var(--muted); font-size: .78rem; }
+.habit-grid-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.habit-grid-legend .grid-day { width: 14px; height: 14px; }
+
+/* ---- Brillos: siempre derivados del acento elegido por la persona ---- */
+:root { --ease-out: cubic-bezier(.22,1,.36,1); --glow-soft: color-mix(in srgb, var(--accent) 9%, transparent); --glow: color-mix(in srgb, var(--accent) 24%, transparent); --edge: color-mix(in srgb, var(--accent) 34%, transparent); }
+:root[data-theme='dark'] { --glow-soft: color-mix(in srgb, var(--accent) 13%, transparent); --glow: color-mix(in srgb, var(--accent) 40%, transparent); --edge: color-mix(in srgb, var(--accent) 58%, transparent); }
+/* Luz ambiente fija detrás del contenido. */
+.app-shell { position: relative; isolation: isolate; }
+.app-shell::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(70% 46% at 82% -8%, var(--glow-soft), transparent 72%), radial-gradient(52% 38% at 4% 104%, var(--glow-soft), transparent 74%); }
+/* Filo de luz en el borde superior de las tarjetas. */
+.compact-ui .panel, .compact-ui .area-card, .compact-ui .roadmap-card {
+  background: linear-gradient(90deg, transparent 8%, var(--edge) 50%, transparent 92%) top / 100% 1px no-repeat, linear-gradient(180deg, color-mix(in srgb, var(--accent) 4%, transparent), transparent 130px) no-repeat, var(--surface);
+}
+.compact-ui .area-card:hover { border-color: var(--edge); box-shadow: 0 10px 30px -14px var(--glow); }
+.compact-ui .primary:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 14%), var(--accent) 62%); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 6px 20px -7px var(--glow); }
+.compact-ui .primary:not(:disabled):hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 8px 26px -5px var(--glow); }
+.nav-button.active { box-shadow: inset 2px 0 0 var(--accent), 0 6px 22px -12px var(--glow); }
+.nav-button.active svg, .bottom-nav button.active svg { filter: drop-shadow(0 0 6px var(--glow)); }
+.bottom-nav-indicator::before { content: ""; position: absolute; top: -8px; left: 26%; right: 26%; height: 2px; border-radius: 0 0 4px 4px; background: var(--accent); box-shadow: 0 1px 10px 1px var(--glow); }
+.nav-badge { box-shadow: 0 0 10px -1px var(--glow); }
+.roadmap-progress progress, .habit-amount-bar b, .metric-line i { filter: drop-shadow(0 0 4px var(--glow)); }
+.habit-quick.done .check-button, .task-check[aria-pressed="true"] .check-button { box-shadow: 0 0 12px -2px var(--glow); }
+.streak-counter.lit { border-color: var(--edge); box-shadow: 0 0 18px -8px var(--glow); }
+.streak-counter.lit svg, .habit-streak svg { filter: drop-shadow(0 0 5px var(--glow)); }
+.grid-day.done { box-shadow: 0 0 7px -2px var(--glow); }
+
+/* ---- Movimiento: sólo transform y opacity, para que no se trabe ---- */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) .page-view > *,
+  :root:not([data-motion="off"]) .today-summary-grid > * { animation: rise-in .5s var(--ease-out) backwards; }
+  :root:not([data-motion="off"]) .page-view > :nth-child(2) { animation-delay: .05s; }
+  :root:not([data-motion="off"]) .page-view > :nth-child(3) { animation-delay: .1s; }
+  :root:not([data-motion="off"]) .page-view > :nth-child(n+4) { animation-delay: .15s; }
+  :root:not([data-motion="off"]) .today-summary-grid > :nth-child(2) { animation-delay: .16s; }
+  :root:not([data-motion="off"]) .today-summary-grid > :nth-child(3) { animation-delay: .22s; }
+  :root:not([data-motion="off"]) .completed-habits-section .habit-quick,
+  :root:not([data-motion="off"]) .task-card { animation: rise-in .38s var(--ease-out) backwards; }
+  :root:not([data-motion="off"]) .next-up ul { animation: rise-in .3s var(--ease-out) backwards; }
+  :root:not([data-motion="off"]) .roadmap-progress progress::-webkit-progress-value { transition: width .65s var(--ease-out); }
+  :root:not([data-motion="off"]) .area-card { transition: transform .28s var(--ease-out), border-color .28s ease, box-shadow .28s ease; }
+  @media (hover: hover) {
+    :root:not([data-motion="off"]) .area-card:hover { transform: translateY(-3px); }
+  }
+}
+.habit-grid-month button:disabled { opacity: .4; cursor: default; }

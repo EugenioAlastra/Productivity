@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Archive, Trash2 } from "lucide-react";
 import { createId, db } from "../db";
 import {
   type Area,
+  type GoalTask,
   type Habit,
   type HabitKind,
   type Project,
@@ -13,6 +15,8 @@ import {
 import { localizedAreaName, restReasonLabel } from "../app/format";
 import { type Locale, colors, rebalanceGoalWeights } from "../app/shared";
 import { DateInput, Modal } from "./ui";
+import { GoalImageField, GoalTasksEditor } from "./GoalExtras";
+import { tasksOfGoal, validTask } from "../goalTasks";
 import { tx } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
 
@@ -119,19 +123,46 @@ export function AreaDialog({
     </Modal>
   );
 }
-export function GoalDialog({
-  locale,
-  areaId,
-  existing,
-  quarter,
-  onClose,
-}: {
+interface GoalDialogProps {
   locale: Locale;
   areaId: string;
   existing?: Project;
   quarter: ReturnType<typeof quarterFor>;
   onClose: () => void;
-}) {
+}
+/** Loads the goal's tasks and photo before showing its form. */
+export function GoalDialog(props: GoalDialogProps) {
+  const goalId = props.existing?.id;
+  const extras = useLiveQuery(
+    async () =>
+      goalId
+        ? {
+            tasks: tasksOfGoal(
+              await db.goalTasks.where("projectId").equals(goalId).toArray(),
+              goalId,
+            ),
+            image: (await db.goalImages.get(goalId))?.dataUrl,
+          }
+        : { tasks: [], image: undefined },
+    [goalId],
+  );
+  return extras ? (
+    <GoalForm {...props} storedTasks={extras.tasks} storedImage={extras.image} />
+  ) : null;
+}
+function GoalForm({
+  locale,
+  areaId,
+  existing,
+  quarter,
+  onClose,
+  storedTasks,
+  storedImage,
+}: GoalDialogProps & { storedTasks: GoalTask[]; storedImage?: string }) {
+  const [goalId] = useState(() => existing?.id ?? createId());
+  const [tasks, setTasks] = useState(storedTasks);
+  const [initialTaskIds] = useState(() => storedTasks.map((task) => task.id));
+  const [image, setImage] = useState(storedImage);
   const [name, setName] = useState(existing?.name ?? "");
   const [endDate, setEndDate] = useState(
     existing?.endDate ?? localDate(new Date()),
@@ -144,6 +175,26 @@ export function GoalDialog({
   );
   const [reason, setReason] = useState(existing?.reason ?? "");
   const validDate = endDate >= quarter.startsAt && endDate <= quarter.endsAt;
+  const valid = validDate && tasks.every((task) => validTask(task, endDate));
+  const saveExtras = async () => {
+    const kept = new Set(tasks.map((task) => task.id));
+    await db.goalTasks.bulkDelete(initialTaskIds.filter((id) => !kept.has(id)));
+    for (const task of tasks) {
+      const name = task.name.trim();
+      // A step ticked or synced meanwhile keeps its state.
+      if (!(await db.goalTasks.update(task.id, { name, date: task.date })))
+        if (!(await db.goalTasks.get(task.id)))
+          await db.goalTasks.put({ ...task, name });
+    }
+    if (image === storedImage) return;
+    if (image)
+      await db.goalImages.put({
+        id: goalId,
+        dataUrl: image,
+        updatedAt: new Date().toISOString(),
+      });
+    else await db.goalImages.delete(goalId);
+  };
   const remove = async () => {
     if (!existing) return;
     onClose();
@@ -156,7 +207,14 @@ export function GoalDialog({
         .where("projectId")
         .equals(existing.id)
         .toArray();
+      const image = await db.goalImages.get(existing.id);
+      const goalTasks = await db.goalTasks
+        .where("projectId")
+        .equals(existing.id)
+        .toArray();
       await db.projects.delete(existing.id);
+      await db.goalTasks.bulkDelete(goalTasks.map((task) => task.id));
+      await db.goalImages.delete(existing.id);
       await db.habits
         .where("projectId")
         .equals(existing.id)
@@ -165,6 +223,8 @@ export function GoalDialog({
       return async () => {
         await db.projects.bulkPut(siblings);
         await db.habits.bulkPut(linkedHabits);
+        await db.goalTasks.bulkPut(goalTasks);
+        if (image) await db.goalImages.put(image);
       };
     });
   };
@@ -173,9 +233,9 @@ export function GoalDialog({
       <form
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!validDate) return;
+          if (!valid) return;
           await db.projects.put({
-            id: existing?.id ?? createId(),
+            id: goalId,
             areaId,
             name: name.trim(),
             endDate,
@@ -193,6 +253,7 @@ export function GoalDialog({
             quarterIds: [quarter.id],
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           });
+          await saveExtras();
           await rebalanceGoalWeights(areaId, quarter.id);
           onClose();
         }}
@@ -216,6 +277,15 @@ export function GoalDialog({
             {tx(locale, "deadlineWarning")}
           </p>
         )}
+        <GoalTasksEditor
+          locale={locale}
+          goalId={goalId}
+          endDate={endDate}
+          today={localDate(new Date())}
+          tasks={tasks}
+          onChange={setTasks}
+        />
+        <GoalImageField locale={locale} value={image} onChange={setImage} />
         <details>
           <summary>{tx(locale, "details")}</summary>
           <label>
@@ -270,7 +340,7 @@ export function GoalDialog({
           <button type="button" className="ghost" onClick={onClose}>
             {tx(locale, "cancel")}
           </button>
-          <button className="primary" disabled={!validDate}>
+          <button className="primary" disabled={!valid}>
             {tx(locale, "save")}
           </button>
         </footer>
