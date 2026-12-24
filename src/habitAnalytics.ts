@@ -6,6 +6,7 @@ import {
   type HabitLog,
   type RestPeriod,
 } from "./domain";
+import { habitLogIndex } from "./habitLogIndex";
 
 export interface HabitHistoryPoint {
   date: string;
@@ -41,6 +42,7 @@ export function habitCompletionHistory(
   restPeriods: RestPeriod[] = [],
 ): HabitHistoryPoint[] {
   const points: HabitHistoryPoint[] = [];
+  const index = habitLogIndex(logs);
   const end = new Date(`${endsAt}T12:00:00`);
   for (
     let cursor = new Date(`${startsAt}T12:00:00`);
@@ -70,10 +72,7 @@ export function habitCompletionHistory(
     }
     const scheduledHabits = scheduledHabitsForDate(habits, cursor);
     const completed = scheduledHabits.filter((habit) =>
-      logs.some(
-        (log) =>
-          log.habitId === habit.id && log.date === date && log.completed,
-      ),
+      index.completed(habit.id, date),
     ).length;
     points.push({
       date,
@@ -98,11 +97,7 @@ export function habitStreak(
     (min, habit) => (habit.createdAt.slice(0, 10) < min ? habit.createdAt.slice(0, 10) : min),
     asOf,
   );
-  const completedByDate = new Set(
-    logs
-      .filter((log) => log.completed)
-      .map((log) => `${log.date}:${log.habitId}`),
-  );
+  const index = habitLogIndex(logs);
 
   for (
     let cursor = new Date(`${asOf}T12:00:00`);
@@ -116,7 +111,7 @@ export function habitStreak(
     const scheduled = scheduledHabitsForDate(habits, cursor);
     const completed =
       scheduled.length > 0 &&
-      scheduled.every((habit) => completedByDate.has(`${date}:${habit.id}`));
+      scheduled.every((habit) => index.completed(habit.id, date));
 
     // El día en curso todavía no venció: si está incompleto, conserva la
     // racha cerrada hasta ayer. Una vez completo, sí suma inmediatamente.
@@ -146,11 +141,7 @@ export function singleHabitStreak(
   restPeriods: RestPeriod[] = [],
 ): SingleHabitStreak {
   const createdAt = habit.createdAt.slice(0, 10);
-  const completed = new Set(
-    logs
-      .filter((log) => log.habitId === habit.id && log.completed)
-      .map((log) => log.date),
-  );
+  const index = habitLogIndex(logs);
   const cursor = new Date(`${asOf}T12:00:00`);
   let count = 0;
 
@@ -166,7 +157,7 @@ export function singleHabitStreak(
       });
       if (days[6] < createdAt) return { count, unit: "weeks" };
       const done = days.filter(
-        (day) => day >= createdAt && day <= asOf && completed.has(day),
+        (day) => day >= createdAt && day <= asOf && index.completed(habit.id, day),
       ).length;
       const paused = days.some((day) => restPeriodFor(restPeriods, day));
       if (done >= target) count += 1;
@@ -180,7 +171,7 @@ export function singleHabitStreak(
     if (date < createdAt) return { count, unit: "days" };
     if (restPeriodFor(restPeriods, date) || !isHabitScheduled(habit, cursor))
       continue;
-    if (completed.has(date)) count += 1;
+    if (index.completed(habit.id, date)) count += 1;
     else if (date !== asOf) return { count, unit: "days" };
   }
 }
@@ -197,11 +188,7 @@ export function habitBestStreak(
     const createdAt = habit.createdAt.slice(0, 10);
     return createdAt < earliest ? createdAt : earliest;
   }, habits[0].createdAt.slice(0, 10));
-  const completedByDate = new Set(
-    logs
-      .filter((log) => log.completed)
-      .map((log) => `${log.date}:${log.habitId}`),
-  );
+  const index = habitLogIndex(logs);
   const end = new Date(`${asOf}T12:00:00`);
   let best = 0;
   let current = 0;
@@ -216,7 +203,7 @@ export function habitBestStreak(
     const scheduled = scheduledHabitsForDate(habits, cursor);
     const completed =
       scheduled.length > 0 &&
-      scheduled.every((habit) => completedByDate.has(`${date}:${habit.id}`));
+      scheduled.every((habit) => index.completed(habit.id, date));
 
     if (!completed) {
       current = 0;
@@ -257,11 +244,7 @@ export function habitMonthGrid(
     { length: new Date(year, month, 0).getDate() },
     (_, index) => new Date(year, month - 1, index + 1, 12),
   );
-  const completed = new Set(
-    logs
-      .filter((log) => log.completed && log.date.startsWith(monthKey))
-      .map((log) => `${log.date}:${log.habitId}`),
-  );
+  const index = habitLogIndex(logs);
   return habits.map((habit) => {
     const flexible =
       habit.frequency === "weekly-count" && !habit.daysOfWeek?.length;
@@ -274,7 +257,7 @@ export function habitMonthGrid(
       let status: HabitDayStatus;
       if (date > asOf) status = "future";
       else if (!counts) status = "off";
-      else if (completed.has(`${date}:${habit.id}`)) status = "done";
+      else if (index.completed(habit.id, date)) status = "done";
       else if (date === asOf) status = "pending";
       else status = flexible ? "off" : "missed";
       if (status === "done") done += 1;

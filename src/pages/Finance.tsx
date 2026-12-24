@@ -34,6 +34,7 @@ import {
 } from "../components/ui";
 import { tx } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
+import { AfterPaint } from "../components/AfterPaint";
 import { BudgetsPanel } from "../components/BudgetsPanel";
 import { FinanceReports } from "../components/FinanceReports";
 
@@ -156,6 +157,7 @@ export function FinancePage({
         />
       </div>
       </div>
+      <AfterPaint>
       <BudgetsPanel
         locale={locale}
         currency={currency}
@@ -253,6 +255,7 @@ export function FinancePage({
           <Empty text={tx(locale, "noMovements")} />
         )}
       </section>
+      </AfterPaint>
     </>
   );
 }

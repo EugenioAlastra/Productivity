@@ -1,4 +1,5 @@
 import { intlLocale } from "../i18n/copy";
+import { dateFormat, numberFormat } from "./intlCache";
 import { type AreaStatus, type FinancialClassification, type RestReason } from "../domain";
 import { formatDisplayDate } from "../dates";
 import { type SyncViewState } from "../supabase";
@@ -22,7 +23,7 @@ export function quarterCalendarMonths(startsAt: string) {
   });
 }
 export function calendarWeekdays(locale: Locale) {
-  const formatter = new Intl.DateTimeFormat(
+  const formatter = dateFormat(
     intlLocale(locale),
     { weekday: "short" },
   );
@@ -31,13 +32,13 @@ export function calendarWeekdays(locale: Locale) {
   );
 }
 export function formatCalendarMonth(value: Date, locale: Locale) {
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return dateFormat(intlLocale(locale), {
     month: "long",
     year: "numeric",
   }).format(value);
 }
 export function formatCalendarDate(value: string, locale: Locale) {
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return dateFormat(intlLocale(locale), {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -110,7 +111,7 @@ export function formatLongDate(value: Date, locale: Locale) {
   return formatDisplayDate(value);
 }
 export function number(value: number, locale: Locale) {
-  return new Intl.NumberFormat(intlLocale(locale), {
+  return numberFormat(intlLocale(locale), {
     maximumFractionDigits: 2,
   }).format(value);
 }
@@ -119,14 +120,14 @@ export function percent(value: number, locale: Locale) {
 }
 export function moneyFormatter(locale: Locale, currency: string) {
   return (minor: number) =>
-    new Intl.NumberFormat(intlLocale(locale), {
+    numberFormat(intlLocale(locale), {
       style: "currency",
       currency,
     }).format(minor / 100);
 }
 export function codedMoneyFormatter(locale: Locale, currency: string) {
   return (minor: number) =>
-    new Intl.NumberFormat(intlLocale(locale), {
+    numberFormat(intlLocale(locale), {
       style: "currency",
       currency,
       currencyDisplay: "code",
@@ -134,13 +135,13 @@ export function codedMoneyFormatter(locale: Locale, currency: string) {
 }
 export function usdFormatter(locale: Locale) {
   return (minor: number) =>
-    `USD ${new Intl.NumberFormat(intlLocale(locale), {
+    `USD ${numberFormat(intlLocale(locale), {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(minor / 100)}`;
 }
 export function monthName(month: number, locale: Locale) {
-  const value = new Intl.DateTimeFormat(intlLocale(locale), {
+  const value = dateFormat(intlLocale(locale), {
     month: "short",
   }).format(new Date(2026, month - 1, 1));
   return value.replace(".", "").replace(/^./, (letter) => letter.toUpperCase());

@@ -2,6 +2,7 @@
 
 | ID | Fuente | Requisito | Clasificación | Checkpoint | Prioridad | Estado | Evidencia/prueba | Decisión o dependencia |
 |---|---|---|---|---|---|---|---|---|
+| R-121 | Solicitud 24/12/2026 | Mejorar la fluidez: respuesta más rápida al cambiar de sección y tildar hábitos con mucho historial | Rendimiento | R18 | Alta | VERIFICADO LOCALMENTE | Medición antes/después en ADR-051; `habitLogIndex` con pruebas; E2E | ADR-051 |
 | R-120 | Solicitud 24/12/2026 | Ubicar y hacer zoom a la foto del área dentro de su espacio, con vista previa | UX | R18 | Media | VERIFICADO LOCALMENTE | `coverFrame` con pruebas; E2E arrastra, acerca y guarda | ADR-050 |
 | R-119 | Solicitud 24/12/2026 | Fluidez al estilo de la referencia y brillos sutiles derivados del acento de cada persona | UX | R18 | Alta | VERIFICADO LOCALMENTE | Capturas móvil/escritorio; respeta reducir movimiento | ADR-050 |
 | R-118 | Solicitud 24/12/2026 | Grilla mensual por hábito: cumplido, sin cumplir o no contaba; tocar un día lo abre | UX | R18 | Alta | VERIFICADO LOCALMENTE | `habitMonthGrid` con pruebas; E2E | ADR-050 |
