@@ -1,7 +1,7 @@
 /** Longest side of a stored cover photo, in pixels. */
-export const IMAGE_MAX_SIDE = 1000;
-/** Target size of the stored data URL (about 150 KB of image). */
-export const IMAGE_MAX_CHARS = 200_000;
+export const IMAGE_MAX_SIDE = 1600;
+/** Target size of the stored data URL (about 250 KB of image), sharp enough to zoom in. */
+export const IMAGE_MAX_CHARS = 340_000;
 
 export function fitWithin(width: number, height: number, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
@@ -25,7 +25,7 @@ export function compressToLimit(
   maxChars = IMAGE_MAX_CHARS,
 ) {
   let result = "";
-  for (const side of [IMAGE_MAX_SIDE, 800, 600, 400])
+  for (const side of [IMAGE_MAX_SIDE, 1300, 1000, 800, 600, 400])
     for (const quality of [0.82, 0.7, 0.55]) {
       result = render(side, quality);
       if (result.length <= maxChars) return result;

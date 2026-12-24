@@ -4,6 +4,7 @@ import { Archive, Trash2 } from "lucide-react";
 import { createId, db } from "../db";
 import {
   type Area,
+  type CoverImage,
   type GoalTask,
   type Habit,
   type HabitKind,
@@ -15,6 +16,7 @@ import {
 import { localizedAreaName, restReasonLabel } from "../app/format";
 import { type Locale, colors, rebalanceGoalWeights } from "../app/shared";
 import { DateInput, Modal } from "./ui";
+import { coverFrame } from "../coverFrame";
 import { CoverImageField } from "./CoverImageField";
 import { GoalTasksEditor } from "./GoalTasksEditor";
 import { tasksOfGoal, validTask } from "../goalTasks";
@@ -32,20 +34,21 @@ export function AreaDialog(props: AreaDialogProps) {
   const areaId = props.existing?.id;
   const cover = useLiveQuery(
     async () => ({
-      dataUrl: areaId ? (await db.areaImages.get(areaId))?.dataUrl : undefined,
+      image: areaId ? await db.areaImages.get(areaId) : undefined,
     }),
     [areaId],
   );
-  return cover ? <AreaForm {...props} storedImage={cover.dataUrl} /> : null;
+  return cover ? <AreaForm {...props} stored={cover.image} /> : null;
 }
 function AreaForm({
   locale,
   existing,
   quarterId,
   onClose,
-  storedImage,
-}: AreaDialogProps & { storedImage?: string }) {
-  const [image, setImage] = useState(storedImage);
+  stored,
+}: AreaDialogProps & { stored?: CoverImage }) {
+  const [image, setImage] = useState(stored?.dataUrl);
+  const [frame, setFrame] = useState(() => coverFrame(stored));
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [desiredState, setDesiredState] = useState(
@@ -82,9 +85,20 @@ function AreaForm({
             archived: false,
             createdAt: existing?.createdAt ?? now,
           });
-          if (image && image !== storedImage)
-            await db.areaImages.put({ id, dataUrl: image, updatedAt: now });
-          else if (!image && storedImage) await db.areaImages.delete(id);
+          const before = coverFrame(stored);
+          const changed =
+            image !== stored?.dataUrl ||
+            frame.x !== before.x ||
+            frame.y !== before.y ||
+            frame.zoom !== before.zoom;
+          if (image && changed)
+            await db.areaImages.put({
+              id,
+              dataUrl: image,
+              ...frame,
+              updatedAt: now,
+            });
+          else if (!image && stored) await db.areaImages.delete(id);
           onClose();
         }}
       >
@@ -113,7 +127,14 @@ function AreaForm({
             onChange={(event) => setDesiredState(event.target.value)}
           />
         </label>
-        <CoverImageField locale={locale} value={image} onChange={setImage} />
+        <CoverImageField
+          locale={locale}
+          title={name}
+          value={image}
+          frame={frame}
+          onChange={setImage}
+          onFrame={setFrame}
+        />
         <label>
           {tx(locale, "color")}
           <input

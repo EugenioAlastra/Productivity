@@ -1921,7 +1921,18 @@ test("un área muestra su foto en la lista y al entrar, y se puede quitar", asyn
   const edit = page.getByRole("button", { name: /Edit area|Editar área/ });
   await edit.click();
   await dialog.locator('input[type="file"]').setInputFiles("public/assets/productivity-symbol-ui-v2.png");
-  await expect(dialog.locator(".cover-image-field img")).toBeVisible();
+  // Se ubica arrastrando y se acerca con la barra; ambos quedan guardados.
+  const space = dialog.getByRole("group", { name: /Place the photo|Ubicar la foto/ });
+  await space.scrollIntoViewIfNeeded();
+  await dialog.getByRole("slider", { name: /zoom/i }).fill("2");
+  const box = (await space.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 30, { steps: 4 });
+  await page.mouse.up();
+  const framed = (await space.locator("img").getAttribute("style"))!;
+  expect(framed).toContain("scale(2)");
+  expect(framed).not.toContain("50%");
   await dialog.getByRole("button", { name: /Guardar|Save/ }).click();
   await expect(page.locator(".area-cover-hero img")).toBeVisible();
   await page.reload();
@@ -1930,7 +1941,7 @@ test("un área muestra su foto en la lista y al entrar, y se puede quitar", asyn
     .getByRole("button", { name: /Goals|Objetivos/ })
     .click();
   await expect(card.locator(".area-cover")).toContainText("Estudios");
-  await expect(card.locator(".area-cover img")).toBeVisible();
+  await expect(card.locator(".area-cover img")).toHaveAttribute("style", framed);
   await card.click();
   await edit.click();
   await dialog.getByRole("button", { name: /Remove photo|Quitar foto/ }).click();
