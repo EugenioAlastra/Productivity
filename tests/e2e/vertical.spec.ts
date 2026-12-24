@@ -399,6 +399,45 @@ test("Today completa y desmarca únicamente hábitos programados", async ({
   await expect(page.locator(".area-hero-habits")).toContainText("Leer");
 });
 
+test("Today marca todos los hábitos pendientes y permite deshacer", async ({
+  page,
+}) => {
+  await onboard(page);
+  await page.getByRole("button", { name: /Create habit|Crear hábito/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill("Leer");
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page
+    .locator(".sidebar nav:visible, .bottom-nav:visible")
+    .getByRole("button", { name: /Habits|Hábitos/ })
+    .click();
+  await page.getByRole("button", { name: /Add habit|Añadir hábito/ }).click();
+  await page.getByLabel(/Nombre|Name/).fill(
+    "Entrenar al menos veinte o treinta minutos mirando videos, corriendo o caminando con alguien",
+  );
+  await page.getByRole("button", { name: /Guardar|Save/ }).click();
+  await page
+    .locator(".sidebar nav:visible, .bottom-nav:visible")
+    .getByRole("button", { name: /Today|Hoy/ })
+    .click();
+  const done = page.locator(".today-habits .habit-quick.done");
+  const markAll = page.getByRole("button", { name: /Mark all|Marcar todos/ });
+  await page.locator(".today-habits .habit-quick", { hasText: "Leer" }).click();
+  await expect(done).toHaveCount(1);
+  // Un nombre largo no debe aplastar el cuadrado para marcar.
+  const box = await page
+    .locator(".today-habits .habit-quick", { hasText: "Entrenar" })
+    .locator(".check-button")
+    .boundingBox();
+  expect(box!.width).toBeCloseTo(box!.height, 1);
+  await markAll.click();
+  await expect(done).toHaveCount(2);
+  await expect(markAll).toHaveCount(0);
+  await page.getByRole("button", { name: /Undo|Deshacer/ }).click();
+  await expect(done).toHaveCount(1);
+  await expect(done).toContainText("Leer");
+  await expect(markAll).toBeVisible();
+});
+
 test("Habits muestra historial 0%, parcial, completo y marcado retrospectivo", async ({
   page,
 }) => {

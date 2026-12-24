@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowRight,
+  CheckCheck,
   ChevronDown,
   CirclePlus,
   Palmtree,
@@ -17,6 +18,7 @@ import {
   financialSummary,
   isHabitScheduled,
   localDate,
+  pendingHabitCompletions,
   quarterFor,
   restPeriodFor,
   shouldOfferLegacyFinanceReset,
@@ -46,6 +48,7 @@ import {
 } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
 import { db } from "../db";
+import { habitFeedback } from "../app/habitFeedback";
 import { runWithUndo } from "../app/undo";
 import { RestPeriodDialog } from "../components/planningDialogs";
 import { restReasonLabel } from "../app/format";
@@ -96,6 +99,21 @@ export function Today({
   const restToday = restPeriodFor(restPeriods, today);
   const [restDialog, setRestDialog] = useState(false);
   const haptics = profile.hapticsEnabled !== false;
+  const completeAllHabits = () =>
+    runWithUndo(locale, tx(locale, "allHabitsCompletedToast"), async () => {
+      const completions = pendingHabitCompletions(scheduled, logs, today);
+      const ids = completions.map((log) => log.id);
+      const previous = (await db.habitLogs.bulkGet(ids)).filter(
+        (log) => log !== undefined,
+      );
+      habitFeedback(true, haptics);
+      await db.habitLogs.bulkPut(completions);
+      return () =>
+        db.transaction("rw", db.habitLogs, async () => {
+          await db.habitLogs.bulkDelete(ids);
+          await db.habitLogs.bulkPut(previous);
+        });
+    });
   const monthKey = today.slice(0, 7);
   const monthly = finances.filter((item) => item.date.startsWith(monthKey));
   const summary = financialSummary(monthly);
@@ -203,11 +221,23 @@ export function Today({
                 {tx(locale, "completed")}
               </small>
             </div>
-            <StreakCounters
-              locale={locale}
-              currentDays={streak}
-              bestDays={bestStreak}
-            />
+            <div className="today-habits-aside">
+              <StreakCounters
+                locale={locale}
+                currentDays={streak}
+                bestDays={bestStreak}
+              />
+              {pendingHabits.length > 0 && (
+                <button
+                  type="button"
+                  className="text-button complete-all-habits"
+                  onClick={() => void completeAllHabits()}
+                >
+                  <CheckCheck aria-hidden="true" />
+                  {tx(locale, "completeAllHabits")}
+                </button>
+              )}
+            </div>
           </div>
           <div className="today-habit-section">
             {areas.map((area) => {

@@ -102,7 +102,7 @@ textarea { min-height: 130px; resize: vertical; }
 .task-row div { display: flex; flex-direction: column; gap: 4px; }
 .task-row small { color: var(--muted); }
 .task-row.completed strong { text-decoration: line-through; color: var(--muted); }
-.check-button { width: 25px; height: 25px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; cursor: pointer; }
+.check-button { flex: none; width: 25px; height: 25px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; cursor: pointer; }
 .habit-row { width: 100%; min-height: 58px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 14px; display: flex; align-items: center; gap: 11px; padding: 10px 12px; cursor: pointer; text-align: left; }
 .habit-row > span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; background: var(--surface); color: var(--accent); }
 .habit-row div { display: flex; flex-direction: column; }
@@ -586,6 +586,10 @@ html { font-size: 15px }
 .best-streak-counter svg { color:color-mix(in srgb,var(--accent) 72%,var(--text)) }
 .streak-counter strong { min-width:2.2rem; padding:.38rem .6rem; border:1px solid color-mix(in srgb,var(--accent) 62%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--accent) 10%,var(--surface-2)); color:var(--text); text-align:center; font-size:1.08rem; line-height:1 }
 .today-habits .panel-heading { align-items:flex-start; gap:.75rem }
+.today-habits-aside { display:flex; flex-direction:column; align-items:flex-end; gap:.35rem; min-width:0 }
+.today-habits .panel-heading .complete-all-habits { display:inline-flex; align-items:center; gap:.3rem; min-height:32px; padding:0 .35rem; color:var(--muted); font-size:.76rem; font-weight:600; white-space:nowrap }
+.complete-all-habits:hover { color:var(--text) }
+.complete-all-habits svg { width:15px; height:15px }
 .habit-filters { margin-bottom:.75rem }
 .habit-area-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:.75rem; min-width:0; max-width:100% }
 .habit-area-grid > * { min-width:0 }
@@ -769,6 +773,7 @@ html { font-size: 15px }
 }
 @media (max-width: 520px) {
   .today-habits .panel-heading { flex-wrap:wrap }
+  .today-habits-aside { width:100% }
   .today-habits .streak-counters { width:100%; justify-content:space-between }
   .streak-counters { gap:.4rem }
   .streak-counter { min-width:0; padding-left:.5rem; font-size:.69rem; letter-spacing:.035em }

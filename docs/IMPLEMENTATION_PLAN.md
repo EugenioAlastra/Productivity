@@ -375,3 +375,5 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - R-112: sin teclado al abrir el formulario; 80/20 agrupado por concepto y eje
   de dinero en el gráfico mensual del PDF (ADR-049, revisión).
 - R-113: PDF oscuro o claro con colores invertidos (ADR-049, revisión).
+- R-114: «Marcar todos» en los hábitos de hoy, con deshacer que restaura los
+  registros anteriores (ADR-046).
