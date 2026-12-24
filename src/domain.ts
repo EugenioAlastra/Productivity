@@ -137,6 +137,10 @@ export interface CoverImage {
   /** Same id as the area (or goal) it belongs to. */
   id: string;
   dataUrl: string;
+  /** Framing (see coverFrame.ts); centered without zoom when missing. */
+  x?: number;
+  y?: number;
+  zoom?: number;
   updatedAt: string;
 }
 

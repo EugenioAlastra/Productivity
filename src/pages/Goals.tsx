@@ -44,6 +44,7 @@ import { AnimatedNumber } from "../components/AnimatedNumber";
 import { Empty, Modal, ProgressBar } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
 import { completeGoal, reopenGoal, toggleGoalTask } from "../app/goalActions";
+import { coverFrame, coverStyle } from "../coverFrame";
 import { isImageDataUrl } from "../coverImage";
 import { goalProgress, goalTaskCounts, tasksOfGoal } from "../goalTasks";
 
@@ -251,16 +252,16 @@ export function GoalsPage({
             selectedQuarter,
             new Date(),
           );
-          const cover = covers.find((image) => image.id === item.id)?.dataUrl;
+          const cover = covers.find((image) => image.id === item.id);
           return (
             <button
               className="area-card"
               key={item.id}
               onClick={() => openArea(item.id)}
             >
-              {isImageDataUrl(cover) ? (
+              {cover && isImageDataUrl(cover.dataUrl) ? (
                 <div className="area-cover">
-                  <img src={cover} alt="" />
+                  <img src={cover.dataUrl} alt="" style={coverStyle(coverFrame(cover))} />
                   <h2>{item.name}</h2>
                 </div>
               ) : (
@@ -664,7 +665,7 @@ export function AreaRoadmap({
           .toArray(),
       [area.id],
     ) ?? [];
-  const cover = useLiveQuery(() => db.areaImages.get(area.id), [area.id])?.dataUrl;
+  const cover = useLiveQuery(() => db.areaImages.get(area.id), [area.id]);
   const metric = areaMetric(area, projects, quarter, new Date());
   const status = metric.status;
   const [showGoalCalendar, setShowGoalCalendar] = useState(false);
@@ -695,9 +696,9 @@ export function AreaRoadmap({
           {tx(locale, "addGoal")}
         </button>
       </div>
-      {isImageDataUrl(cover) && (
+      {cover && isImageDataUrl(cover.dataUrl) && (
         <div className="area-cover area-cover-hero">
-          <img src={cover} alt="" />
+          <img src={cover.dataUrl} alt="" style={coverStyle(coverFrame(cover))} />
         </div>
       )}
       <header className="area-hero compact-hero area-hero-layout">

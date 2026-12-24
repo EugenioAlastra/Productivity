@@ -380,3 +380,4 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
 - R-115 a R-119: racha y grilla mensual por hábito, tareas de objetivos con
   panel propio, foto de portada por área, brillos del acento y movimiento más fluido
   (ADR-050).
+- R-120: ubicar y hacer zoom a la foto de cada área (ADR-050, revisión).

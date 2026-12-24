@@ -1118,7 +1118,20 @@ html { scroll-behavior: smooth; }
   .goal-task-row > input { grid-column: 1 / -1; }
 }
 .cover-image-field { display: grid; gap: .5rem; }
-.cover-image-field img { width: 100%; height: 150px; object-fit: cover; border-radius: 12px; }
+.cover-editor { display: grid; gap: .5rem; min-width: 0; }
+.cover-editor small { display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+.cover-editor small svg { width: 16px; height: 16px; flex: none; }
+.cover-editor .area-cover { margin: 0; }
+/* Misma proporción que la portada en el celular. */
+.cover-editor-space { height: auto; aspect-ratio: 13 / 5; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cover-editor-space:active { cursor: grabbing; }
+.cover-editor-space:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cover-editor-space strong { color: #fff; font-size: 1.1rem; pointer-events: none; }
+.cover-editor-space img { pointer-events: none; }
+.cover-editor-wide { width: 100%; height: auto; aspect-ratio: 13 / 3; padding: 0; }
+.cover-editor-zoom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; }
+.cover-editor-zoom svg { color: var(--muted); }
+.cover-editor-zoom input { min-height: 32px; padding: 0; border: 0; background: transparent; accent-color: var(--accent); }
 .modal .cover-image-button { position: relative; min-height: 38px; cursor: pointer; }
 .cover-image-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .cover-image-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
