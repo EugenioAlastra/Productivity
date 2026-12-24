@@ -31,6 +31,7 @@ import {
 } from "../app/shared";
 import { type CopyKey, tx, txf } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
+import { numberFormat } from "../app/intlCache";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { habitFeedback } from "../app/habitFeedback";
 import type { SingleHabitStreak } from "../habitAnalytics";
@@ -262,7 +263,7 @@ export function MonthSelector({
   );
 }
 function formatAmount(value: number, locale: Locale) {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+  return numberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
 function HabitStreakBadge({
   streak,

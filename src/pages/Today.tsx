@@ -31,6 +31,7 @@ import {
   nextActions,
 } from "../nextActions";
 import { habitStreak, singleHabitStreak } from "../habitAnalytics";
+import { habitLogIndex } from "../habitLogIndex";
 import { formatLongDate, moneyFormatter } from "../app/format";
 import {
   type Locale,
@@ -90,12 +91,11 @@ export function Today({
   const scheduled = habits.filter((habit) =>
     isHabitScheduled(habit, new Date()),
   );
+  const logIndex = habitLogIndex(logs);
   const isCompletedToday = (habit: Habit) =>
-    logs.some(
-      (log) => log.habitId === habit.id && log.date === today && log.completed,
-    );
+    logIndex.completed(habit.id, today);
   const logFor = (habit: Habit) =>
-    logs.find((log) => log.habitId === habit.id && log.date === today);
+    logIndex.log(habit.id, today);
   const pendingHabits = scheduled.filter((habit) => !isCompletedToday(habit));
   const completedHabits = scheduled.filter(isCompletedToday);
   const streak = habitStreak(habits, logs, today, restPeriods);

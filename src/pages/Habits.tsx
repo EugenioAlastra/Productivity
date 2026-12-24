@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CirclePlus, Palmtree, X } from "lucide-react";
 import {
   type Area,
@@ -14,12 +14,14 @@ import {
 import { db } from "../db";
 import { runWithUndo } from "../app/undo";
 import { formatDisplayDate } from "../dates";
+import { habitLogIndex } from "../habitLogIndex";
 import { RestPeriodDialog } from "../components/planningDialogs";
 import { restReasonLabel } from "../app/format";
 import { habitCompletionHistory, habitStreak, singleHabitStreak } from "../habitAnalytics";
 import { localizedAreaName } from "../app/format";
 import { type Locale, useCurrentLocalDate } from "../app/shared";
 import { HabitHistoryChart } from "../components/charts";
+import { AfterPaint } from "../components/AfterPaint";
 import { HabitMonthGrid } from "../components/HabitMonthGrid";
 import { DateInput, Empty, HabitQuick, StreakCounters } from "../components/ui";
 import { tx, txf } from "../i18n/copy";
@@ -58,15 +60,35 @@ export function HabitsPage({
     next.setDate(next.getDate() + days);
     setDate(localDate(next));
   };
-  const history = habitCompletionHistory(
-    habits,
-    logs,
-    quarter.startsAt,
-    quarter.endsAt,
-    today,
-    restPeriods,
+  const { startsAt, endsAt } = quarter;
+  const history = useMemo(
+    () =>
+      habitCompletionHistory(habits, logs, startsAt, endsAt, today, restPeriods),
+    [habits, logs, startsAt, endsAt, today, restPeriods],
   );
-  const streak = habitStreak(habits, logs, today, restPeriods);
+  const streak = useMemo(
+    () => habitStreak(habits, logs, today, restPeriods),
+    [habits, logs, today, restPeriods],
+  );
+  const streaks = useMemo(
+    () =>
+      new Map(
+        habits.map((habit) => [
+          habit.id,
+          singleHabitStreak(habit, logs, today, restPeriods),
+        ]),
+      ),
+    [habits, logs, today, restPeriods],
+  );
+  const gridHabits = useMemo(
+    () =>
+      habits.filter((habit) => filter === "all" || habit.areaId === filter),
+    [habits, filter],
+  );
+  const openDay = useCallback((day: string) => {
+    setDate(day);
+    toolbarRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
   const [restDialog, setRestDialog] = useState(false);
   const restOnDate = restPeriodFor(restPeriods, date);
   const visiblePauses = restPeriods
@@ -193,12 +215,10 @@ export function HabitsPage({
                         (project) => project.id === habit.projectId,
                       )}
                       date={date}
-                      log={logs.find(
-                        (log) => log.habitId === habit.id && log.date === date,
-                      )}
+                      log={habitLogIndex(logs).log(habit.id, date)}
                       locale={locale}
                       haptics={haptics}
-                      streak={singleHabitStreak(habit, logs, today, restPeriods)}
+                      streak={streaks.get(habit.id)}
                     />
                     <button
                       className="text-button"
@@ -215,21 +235,14 @@ export function HabitsPage({
           </section>
         ))}
       </div>
+      <AfterPaint>
       <HabitMonthGrid
         locale={locale}
-        habits={habits.filter(
-          (habit) => filter === "all" || habit.areaId === filter,
-        )}
+        habits={gridHabits}
         logs={logs}
         restPeriods={restPeriods}
         today={today}
-        onDay={(day) => {
-          setDate(day);
-          toolbarRef.current?.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-          });
-        }}
+        onDay={openDay}
       />
       <HabitHistoryChart locale={locale} points={history} />
       <section className="panel rest-panel">
@@ -272,6 +285,7 @@ export function HabitsPage({
           <p className="muted-text">{tx(locale, "noPauses")}</p>
         )}
       </section>
+      </AfterPaint>
       {restDialog && (
         <RestPeriodDialog locale={locale} onClose={() => setRestDialog(false)} />
       )}

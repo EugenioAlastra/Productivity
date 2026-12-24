@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, FileDown, Moon, Sun } from "lucide-react";
 import type { FinancialTransaction } from "../domain";
 import {
@@ -36,7 +36,7 @@ function monthLabel(monthKey: string, locale: Locale, withYear = false) {
     : monthName(month, locale);
 }
 
-export function FinanceReports({
+export const FinanceReports = memo(function FinanceReports({
   locale,
   currency,
   endMonth,
@@ -54,24 +54,18 @@ export function FinanceReports({
   const [exporting, setExporting] = useState(false);
   const money = codedMoneyFormatter(locale, currency);
   const fallback = tx(locale, "noDescription");
-  const report = periodReport(
-    transactions,
-    currency,
-    endMonth,
-    months,
-    fallback,
+  const report = useMemo(
+    () => periodReport(transactions, currency, endMonth, months, fallback),
+    [transactions, currency, endMonth, months, fallback],
   );
   const maxBar = Math.max(
     1,
     ...report.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]),
   );
   const choices = monthRange(endMonth, 12).reverse();
-  const comparison = compareMonths(
-    transactions,
-    currency,
-    monthA,
-    monthB,
-    fallback,
+  const comparison = useMemo(
+    () => compareMonths(transactions, currency, monthA, monthB, fallback),
+    [transactions, currency, monthA, monthB, fallback],
   );
   const classificationName = (key: string) =>
     key === "unclassified"
@@ -360,7 +354,7 @@ export function FinanceReports({
       )}
     </section>
   );
-}
+});
 
 /** Shows the report pages as images before downloading: works on every phone. */
 function PdfPreview({

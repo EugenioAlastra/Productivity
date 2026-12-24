@@ -1026,13 +1026,13 @@ html { scroll-behavior: smooth; }
 :root.navigating .mobile-settings-button { view-transition-name: settings-button; }
 :root.navigating .sidebar { view-transition-name: sidebar; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(page) { animation-duration: .46s; }
+::view-transition-group(page) { animation-duration: .36s; }
 ::view-transition-old(bottom-nav), ::view-transition-old(settings-button), ::view-transition-old(sidebar) { display: none; }
 ::view-transition-new(bottom-nav), ::view-transition-new(settings-button), ::view-transition-new(sidebar) { animation: none; }
 ::view-transition-group(bottom-nav), ::view-transition-group(settings-button), ::view-transition-group(sidebar) { animation: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"])::view-transition-old(page) { animation: page-out-forward .2s cubic-bezier(.4,0,.8,.6) both; }
-  :root:not([data-motion="off"])::view-transition-new(page) { animation: page-in-forward .46s var(--ease-out) both; }
+  :root:not([data-motion="off"])::view-transition-old(page) { animation: page-out-forward .14s ease-out both; }
+  :root:not([data-motion="off"])::view-transition-new(page) { animation: page-in-forward .36s var(--ease-out) both; }
   :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-old(page) { animation-name: page-out-back; }
   :root[data-nav-direction="back"]:not([data-motion="off"])::view-transition-new(page) { animation-name: page-in-back; }
   /* Sin View Transitions: la página nueva entra deslizando desde su lado. */
@@ -1174,24 +1174,19 @@ html { scroll-behavior: smooth; }
 .compact-ui .primary:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 14%), var(--accent) 62%); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 6px 20px -7px var(--glow); }
 .compact-ui .primary:not(:disabled):hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.34), 0 8px 26px -5px var(--glow); }
 .nav-button.active { box-shadow: inset 2px 0 0 var(--accent), 0 6px 22px -12px var(--glow); }
-.nav-button.active svg, .bottom-nav button.active svg { filter: drop-shadow(0 0 6px var(--glow)); }
+.nav-button.active svg { filter: drop-shadow(0 0 6px var(--glow)); }
+/* Luz pintada, no un filtro: se mueve con el indicador sin recalcularse. */
+.compact-ui .bottom-nav-indicator { background: radial-gradient(circle at 50% 36%, var(--glow), transparent 62%), color-mix(in srgb, var(--accent), transparent 88%); }
 .bottom-nav-indicator::before { content: ""; position: absolute; top: -8px; left: 26%; right: 26%; height: 2px; border-radius: 0 0 4px 4px; background: var(--accent); box-shadow: 0 1px 10px 1px var(--glow); }
 .nav-badge { box-shadow: 0 0 10px -1px var(--glow); }
-.roadmap-progress progress, .habit-amount-bar b, .metric-line i { filter: drop-shadow(0 0 4px var(--glow)); }
+.roadmap-progress progress, .habit-amount-bar b, .metric-line i { box-shadow: 0 0 6px var(--glow); }
 .habit-quick.done .check-button, .task-check[aria-pressed="true"] .check-button { box-shadow: 0 0 12px -2px var(--glow); }
 .streak-counter.lit { border-color: var(--edge); box-shadow: 0 0 18px -8px var(--glow); }
-.streak-counter.lit svg, .habit-streak svg { filter: drop-shadow(0 0 5px var(--glow)); }
+.streak-counter.lit svg { filter: drop-shadow(0 0 5px var(--glow)); }
 .grid-day.done { box-shadow: 0 0 7px -2px var(--glow); }
 
 /* ---- Movimiento: sólo transform y opacity, para que no se trabe ---- */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"]) .page-view > *,
-  :root:not([data-motion="off"]) .today-summary-grid > * { animation: rise-in .5s var(--ease-out) backwards; }
-  :root:not([data-motion="off"]) .page-view > :nth-child(2) { animation-delay: .05s; }
-  :root:not([data-motion="off"]) .page-view > :nth-child(3) { animation-delay: .1s; }
-  :root:not([data-motion="off"]) .page-view > :nth-child(n+4) { animation-delay: .15s; }
-  :root:not([data-motion="off"]) .today-summary-grid > :nth-child(2) { animation-delay: .16s; }
-  :root:not([data-motion="off"]) .today-summary-grid > :nth-child(3) { animation-delay: .22s; }
   :root:not([data-motion="off"]) .completed-habits-section .habit-quick,
   :root:not([data-motion="off"]) .task-card { animation: rise-in .38s var(--ease-out) backwards; }
   :root:not([data-motion="off"]) .next-up ul { animation: rise-in .3s var(--ease-out) backwards; }
@@ -1205,3 +1200,8 @@ html { scroll-behavior: smooth; }
 @media (max-width: 560px) {
   .page-header > .toolbar-actions { max-width: 100%; justify-content: flex-start; }
 }
+
+/* ---- Fluidez: el navegador no dibuja las filas que están fuera de pantalla ---- */
+.transaction-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.bottom-nav-indicator { will-change: transform; }
+button, a, label, summary { touch-action: manipulation; }

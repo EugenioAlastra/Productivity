@@ -381,3 +381,4 @@ en el perfil para sobrevivir a eliminaciones posteriores. Producción
   panel propio, foto de portada por área, brillos del acento y movimiento más fluido
   (ADR-050).
 - R-120: ubicar y hacer zoom a la foto de cada área (ADR-050, revisión).
+- R-121: fluidez medida con historial largo (ADR-051).

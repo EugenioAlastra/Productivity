@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   type Area,
@@ -23,7 +23,7 @@ import { type Locale } from "../app/shared";
 import { Empty } from "./ui";
 import { tx } from "../i18n/copy";
 
-export function HabitHistoryChart({
+export const HabitHistoryChart = memo(function HabitHistoryChart({
   locale,
   points,
 }: {
@@ -158,7 +158,7 @@ export function HabitHistoryChart({
       )}
     </section>
   );
-}
+});
 const pieColors = [
   "#b07a58",
   "#6c7fa3",

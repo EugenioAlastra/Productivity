@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Habit, HabitLog, RestPeriod } from "../domain";
-import { type HabitDayStatus, habitMonthGrid } from "../habitAnalytics";
+import { type HabitDayStatus, type HabitMonthRow, habitMonthGrid } from "../habitAnalytics";
 import { formatDisplayDate } from "../dates";
 import { formatCalendarMonth, percent } from "../app/format";
 import type { Locale } from "../app/shared";
@@ -21,8 +21,58 @@ function shiftMonth(monthKey: string, delta: number) {
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Ticking a habit only repaints its own row. */
+const GridRow = memo(
+  function GridRow({
+    locale,
+    row: { habit, days, percentage },
+    today,
+    onDay,
+  }: {
+    locale: Locale;
+    row: HabitMonthRow;
+    today: string;
+    onDay: (date: string) => void;
+  }) {
+    return (
+      <tr>
+        <th scope="row">
+          <span title={habit.name}>{habit.name}</span>
+          <small>
+            {percentage === undefined ? "–" : percent(percentage, locale)}
+          </small>
+        </th>
+        {days.map(({ date, status }) => {
+          const label = `${formatDisplayDate(date)}: ${tx(locale, STATUS_LABEL[status])}`;
+          return (
+            <td
+              key={date}
+              title={label}
+              onClick={date > today ? undefined : () => onDay(date)}
+            >
+              <i className={`grid-day ${status}`} role="img" aria-label={label} />
+            </td>
+          );
+        })}
+      </tr>
+    );
+  },
+  (before, after) =>
+    before.locale === after.locale &&
+    before.today === after.today &&
+    before.onDay === after.onDay &&
+    before.row.habit.name === after.row.habit.name &&
+    before.row.percentage === after.row.percentage &&
+    before.row.days.length === after.row.days.length &&
+    before.row.days.every(
+      (day, index) =>
+        day.date === after.row.days[index].date &&
+        day.status === after.row.days[index].status,
+    ),
+);
+
 /** Month at a glance: read-only, tapping a day opens it in the list above. */
-export function HabitMonthGrid({
+export const HabitMonthGrid = memo(function HabitMonthGrid({
   locale,
   habits,
   logs,
@@ -40,7 +90,10 @@ export function HabitMonthGrid({
   const currentMonth = today.slice(0, 7);
   const [monthKey, setMonthKey] = useState(currentMonth);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const rows = habitMonthGrid(habits, logs, monthKey, today, restPeriods);
+  const rows = useMemo(
+    () => habitMonthGrid(habits, logs, monthKey, today, restPeriods),
+    [habits, logs, monthKey, today, restPeriods],
+  );
   const dates = rows[0]?.days ?? [];
   useEffect(() => {
     const node = scrollRef.current;
@@ -102,27 +155,14 @@ export function HabitMonthGrid({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ habit, days, percentage }) => (
-              <tr key={habit.id}>
-                <th scope="row">
-                  <span title={habit.name}>{habit.name}</span>
-                  <small>
-                    {percentage === undefined ? "–" : percent(percentage, locale)}
-                  </small>
-                </th>
-                {days.map(({ date, status }) => {
-                  const label = `${formatDisplayDate(date)}: ${tx(locale, STATUS_LABEL[status])}`;
-                  return (
-                    <td
-                      key={date}
-                      title={label}
-                      onClick={date > today ? undefined : () => onDay(date)}
-                    >
-                      <i className={`grid-day ${status}`} role="img" aria-label={label} />
-                    </td>
-                  );
-                })}
-              </tr>
+            {rows.map((row) => (
+              <GridRow
+                key={row.habit.id}
+                locale={locale}
+                row={row}
+                today={today}
+                onDay={onDay}
+              />
             ))}
           </tbody>
         </table>
@@ -137,4 +177,4 @@ export function HabitMonthGrid({
       </p>
     </section>
   );
-}
+});

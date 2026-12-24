@@ -1,5 +1,5 @@
 import type React from "react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { BarChart3, Flame, House, ListChecks, Settings, Target, WalletCards } from "lucide-react";
@@ -13,7 +13,6 @@ import {
   type UsdInvestment,
   activeHabitsForAreas,
   FINANCE_OPENING_BALANCE_REVISION,
-  localDate,
   quarterFor,
 } from "../domain";
 import { habitBestStreak } from "../habitAnalytics";
@@ -73,6 +72,8 @@ const ProgressPage = lazy(() =>
 const SettingsPage = lazy(() =>
   loadSettings().then((module) => ({ default: module.SettingsPage })),
 );
+// One shared list while loading, so memoized calculations are not repeated.
+const EMPTY: never[] = [];
 const TAB_ORDER: Tab[] = ["today", "goals", "tasks", "habits", "finance", "progress", "settings"];
 
 export function Workspace({
@@ -101,7 +102,7 @@ export function Workspace({
     useLiveQuery(
       () => db.areas.filter((area) => !area.archived).toArray(),
       [],
-    ) ?? [];
+    ) ?? EMPTY;
   const projects =
     useLiveQuery(
       () => db.projects.filter((project) => !project.archived).toArray(),
@@ -111,28 +112,31 @@ export function Workspace({
     useLiveQuery(
       () => db.habits.filter((habit) => !habit.archived).toArray(),
       [],
-    ) ?? [];
-  const habits = activeHabitsForAreas(storedHabits, areas);
-  const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
-  const goalTasks = useLiveQuery(() => db.goalTasks.toArray(), []) ?? [];
+    ) ?? EMPTY;
+  const habits = useMemo(
+    () => activeHabitsForAreas(storedHabits, areas),
+    [storedHabits, areas],
+  );
+  const logs = useLiveQuery(() => db.habitLogs.toArray(), []) ?? EMPTY;
+  const goalTasks = useLiveQuery(() => db.goalTasks.toArray(), []) ?? EMPTY;
   const today = useCurrentLocalDate();
-  const board = taskBoard(goalTasks, projects, areas, today);
-  const dueTasks = [...board.overdue, ...board.today].map(({ task }) => task);
-  const restPeriods = useLiveQuery(() => db.restPeriods.toArray(), []) ?? [];
-  const calculatedHabitStreakRecord = habitBestStreak(
-    habits,
-    logs,
-    localDate(new Date()),
-    restPeriods,
+  const dueTasks = useMemo(() => {
+    const board = taskBoard(goalTasks, projects, areas, today);
+    return [...board.overdue, ...board.today].map(({ task }) => task);
+  }, [goalTasks, projects, areas, today]);
+  const restPeriods = useLiveQuery(() => db.restPeriods.toArray(), []) ?? EMPTY;
+  const calculatedHabitStreakRecord = useMemo(
+    () => habitBestStreak(habits, logs, today, restPeriods),
+    [habits, logs, today, restPeriods],
   );
   const habitStreakRecord = Math.max(
     profile.habitStreakRecord ?? 0,
     calculatedHabitStreakRecord,
   );
   const finances =
-    useLiveQuery(() => db.financialTransactions.toArray(), []) ?? [];
+    useLiveQuery(() => db.financialTransactions.toArray(), []) ?? EMPTY;
   const usdHoldings = useLiveQuery(() => db.usdHoldings.get("usd-holdings"), []);
-  const usdInvestments = useLiveQuery(() => db.usdInvestments.toArray(), []) ?? [];
+  const usdInvestments = useLiveQuery(() => db.usdInvestments.toArray(), []) ?? EMPTY;
   const quarter = quarterFor();
   useEffect(() => {
     if (calculatedHabitStreakRecord <= (profile.habitStreakRecord ?? 0)) return;
