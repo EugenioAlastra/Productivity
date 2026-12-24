@@ -129,6 +129,62 @@ export function habitStreak(
   }
 }
 
+export interface SingleHabitStreak {
+  count: number;
+  unit: "days" | "weeks";
+}
+
+/**
+ * Current streak of one habit. Days it isn't scheduled and paused days neither
+ * add nor break it, and today only counts once completed. "N times per week"
+ * habits without fixed days are measured in weeks that reach their target.
+ */
+export function singleHabitStreak(
+  habit: Habit,
+  logs: HabitLog[],
+  asOf: string,
+  restPeriods: RestPeriod[] = [],
+): SingleHabitStreak {
+  const createdAt = habit.createdAt.slice(0, 10);
+  const completed = new Set(
+    logs
+      .filter((log) => log.habitId === habit.id && log.completed)
+      .map((log) => log.date),
+  );
+  const cursor = new Date(`${asOf}T12:00:00`);
+  let count = 0;
+
+  if (habit.frequency === "weekly-count" && !habit.daysOfWeek?.length) {
+    const target = Math.max(1, habit.weeklyTarget ?? 1);
+    // Lunes de la semana en curso.
+    cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+    for (let currentWeek = true; ; currentWeek = false) {
+      const days = Array.from({ length: 7 }, (_, index) => {
+        const day = new Date(cursor);
+        day.setDate(day.getDate() + index);
+        return localDate(day);
+      });
+      if (days[6] < createdAt) return { count, unit: "weeks" };
+      const done = days.filter(
+        (day) => day >= createdAt && day <= asOf && completed.has(day),
+      ).length;
+      const paused = days.some((day) => restPeriodFor(restPeriods, day));
+      if (done >= target) count += 1;
+      else if (!currentWeek && !paused) return { count, unit: "weeks" };
+      cursor.setDate(cursor.getDate() - 7);
+    }
+  }
+
+  for (; ; cursor.setDate(cursor.getDate() - 1)) {
+    const date = localDate(cursor);
+    if (date < createdAt) return { count, unit: "days" };
+    if (restPeriodFor(restPeriods, date) || !isHabitScheduled(habit, cursor))
+      continue;
+    if (completed.has(date)) count += 1;
+    else if (date !== asOf) return { count, unit: "days" };
+  }
+}
+
 export function habitBestStreak(
   habits: Habit[],
   logs: HabitLog[],

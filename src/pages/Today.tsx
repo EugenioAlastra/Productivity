@@ -29,7 +29,7 @@ import {
   goalDeadlineCounts,
   nextActions,
 } from "../nextActions";
-import { habitStreak } from "../habitAnalytics";
+import { habitStreak, singleHabitStreak } from "../habitAnalytics";
 import { formatLongDate, moneyFormatter } from "../app/format";
 import {
   type Locale,
@@ -259,6 +259,7 @@ export function Today({
                       log={logFor(habit)}
                       locale={locale}
                       haptics={haptics}
+                      streak={singleHabitStreak(habit, logs, today, restPeriods)}
                     />
                   ))}
                 </div>
@@ -289,6 +290,7 @@ export function Today({
                         log={logFor(habit)}
                         locale={locale}
                         haptics={haptics}
+                        streak={singleHabitStreak(habit, logs, today, restPeriods)}
                       />
                     ))}
                   </div>

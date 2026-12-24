@@ -29,9 +29,10 @@ import {
   PROFILE_ID,
   updateProfile,
 } from "../app/shared";
-import { type CopyKey, tx } from "../i18n/copy";
+import { type CopyKey, tx, txf } from "../i18n/copy";
 import { runWithUndo } from "../app/undo";
 import { habitFeedback } from "../app/habitFeedback";
+import type { SingleHabitStreak } from "../habitAnalytics";
 
 export function Nav({
   tab,
@@ -250,6 +251,28 @@ export function MonthSelector({
 function formatAmount(value: number, locale: Locale) {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 }
+function HabitStreakBadge({
+  streak,
+  locale,
+}: {
+  streak?: SingleHabitStreak;
+  locale: Locale;
+}) {
+  if (!streak?.count) return null;
+  const weeks = streak.unit === "weeks";
+  const label = txf(
+    locale,
+    weeks ? "habitStreakWeeks" : "habitStreakDays",
+    { count: String(streak.count) },
+  );
+  return (
+    <span className="habit-streak" role="img" aria-label={label} title={label}>
+      <Flame aria-hidden="true" />
+      {streak.count}
+      {weeks && ` ${tx(locale, "weeksShort")}`}
+    </span>
+  );
+}
 export function HabitQuick({
   habit,
   project,
@@ -257,6 +280,7 @@ export function HabitQuick({
   log,
   locale,
   haptics = true,
+  streak,
 }: {
   habit: Habit;
   project?: Project;
@@ -264,6 +288,7 @@ export function HabitQuick({
   log?: HabitLog;
   locale: Locale;
   haptics?: boolean;
+  streak?: SingleHabitStreak;
 }) {
   const kind = habitKind(habit);
   const done = Boolean(log?.completed);
@@ -284,6 +309,7 @@ export function HabitQuick({
           <strong>{habit.name}</strong>
           {project && <small>{project.name}</small>}
         </span>
+        <HabitStreakBadge streak={streak} locale={locale} />
       </button>
     );
   const value = log?.value ?? 0;
@@ -327,6 +353,7 @@ export function HabitQuick({
             <b style={{ width: `${progress}%` }} />
           </i>
         </span>
+        <HabitStreakBadge streak={streak} locale={locale} />
       </button>
       <div className="habit-stepper">
         <button
